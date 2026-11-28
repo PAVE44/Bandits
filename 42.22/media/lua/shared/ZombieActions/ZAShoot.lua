@@ -1,31 +1,4 @@
---[[
-rework
 
- - firing animations
- - need to detect short and long burts based on weapon
- - shooting angle should be used for multifloor 
- - there are no long shoot animations for upper floor for handgun
- - rifle full auto animation need to be cut
-
- - logic needs to change:
-
-onStart
- - first compute landing square based on char stats like accuracy, global sandbox settings and chance, chance should be deterministic based on rnd[3] and game minute, and bullets left
- - weapon reloads should sync weapons in brains for multiplayer sync
- - projectile starts 
- - animation start
- - based on distance a bullet landing realization is calculated
- - shoot sound
-
-onWaiting
- - onWaiting realizes bullet reaching the target in the precalculated tick,
- - does not repeat animation
-
-onCOmplete 
- - world sound atraction with cooldown
- - spent round sound
- 
- ]]
 ZombieActions = ZombieActions or {}
 
 ZombieActions.Shoot = {}
@@ -37,6 +10,8 @@ ZombieActions.Shoot.onStart = function(bandit, task)
     local weapon = brain.weapons[task.slot]
     local weaponItem = BanditCompatibility.InstanceItem(weapon.name)
     weaponItem = BanditUtils.ModifyWeapon(weaponItem, brain)
+
+    bandit:setVariable("BanditWalkType", "WalkAim")
 
     -- establish animation time
     local recoilDelay = weaponItem:getRecoilDelay()

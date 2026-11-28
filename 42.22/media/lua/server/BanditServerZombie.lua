@@ -3,6 +3,41 @@ BanditServerZombie = BanditServerZombie or {}
 
 BanditServerZombie.Cache = BanditServerZombie.Cache or {}
 
+local function getDeathBrain(zombie)
+    local brain = BanditBrain.Get(zombie)
+    local id = BanditUtils.GetZombieID(zombie)
+
+    if not brain and id then
+        local cluster = GetBanditClusterData(id)
+        brain = cluster and cluster[id]
+    end
+
+    if not brain then
+        brain = zombie:getModData().braindead
+    end
+    return brain, id
+end
+
+local function OnZombieDead(zombie)
+    if isClient() then return end
+
+    local brain, id = getDeathBrain(zombie)
+    if not brain then return end
+
+    Bandit.PrepareDeathInventory(zombie, brain)
+
+    if id then
+        local cluster = GetBanditClusterData(id)
+        if cluster and cluster[id] then
+            cluster[id] = nil
+            TransmitBanditCluster(id)
+        end
+    end
+end
+
+Events.OnZombieDead.Remove(OnZombieDead)
+Events.OnZombieDead.Add(OnZombieDead)
+
 -- rebuids cache
 local UpdateZombieCache = function(numberTicks)
     if not isServer() then return end

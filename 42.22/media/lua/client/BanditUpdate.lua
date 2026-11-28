@@ -7,12 +7,6 @@ local iter1 = 0
 local iter2 = 0
 local iter3 = 0
 
-local function predicateRemovable(item)
-    if not item:getModData().preserve and not instanceof(item, "Clothing") then
-        return true
-    end
-end
-
 local function predicateAll(item)
 	return true
 end
@@ -355,7 +349,6 @@ local function ManageActionState(bandit)
         bandit:setTarget(nil)
         return true
     elseif asn =="thump" then
-        bandit:addLineChatElement(asn, 0.2, 0.8, 0.1)
         bandit:changeState(ZombieIdleState.instance())
     elseif asn == "lunge" then
         bandit:setUseless(true)
@@ -489,6 +482,8 @@ local function ManageCollisions(bandit)
     local dirrad = bandit:getDirectionAngleRadians()
     local isodir = IsoDirections.cardinalFromAngle(dirrad)
 
+    
+
     --[[
     local fenceSquare = square
     local fenceFlag = IsoFlagType.HoppableW
@@ -551,12 +546,20 @@ local function ManageCollisions(bandit)
     local bz = bandit:getZ()
     local cell = getCell()
 
+    --[[
     local sqs = {
         {x = 0, y = 0},
         {x = -1, y = 0},
         {x = 0, y = -1},
         {x = 1, y = 0},
         {x = 0, y = 1}
+    }
+    ]]
+    local fd = bandit:getForwardDirection()
+    fd:setLength(1)
+    local sqs = {
+        {x = 0, y = 0},
+        {x = math.floor(fd:getX() + 0.5), y = math.floor(fd:getY() + 0.5)}
     }
    
     -- print ("Checking collision at: " .. sx .. ", " .. sy .. ", " .. bz)
@@ -578,8 +581,10 @@ local function ManageCollisions(bandit)
 
                     if properties then
 
+
                         local lowFence = properties:get("FenceTypeLow")
                         local hoppable = object:isHoppable()
+
 
                         -- WINDOW COLLISIONS
                         if instanceof(object, "IsoWindow") then
@@ -749,6 +754,7 @@ local function ManageCollisions(bandit)
                                     end
 
                                 elseif not object:IsOpen() then
+                                    
                                     local hasKey = Bandit.HasKey(bandit, object)
                                     if IsoDoor.getDoubleDoorIndex(object) > -1 then
 
@@ -857,7 +863,7 @@ local function ManageCollisions(bandit)
 
                         -- LOW FENCE COLLISION
                         
-                        if lowFence or hoppable then
+                        if lowFence and hoppable then
                             if bandit:isFacingObject(object, 0.5) then
                                 bandit:changeState(ClimbOverFenceState.instance())
                                 bandit:setBumpType("ClimbFenceEnd")
@@ -907,7 +913,6 @@ local function ManageCollisions(bandit)
         end
     end
 
-    -- bandit:addLineChatElement("FALL THRU GAP! " .. #tasks, 0.8, 0.8, 0.1)
     return tasks
 end
 
@@ -2349,68 +2354,15 @@ local function OnZombieDead(bandit)
     if bandit:getVariableBoolean("Bandit") then 
 
         local brain = BanditBrain.Get(bandit)
-        local inventory = bandit:getInventory()
-        local items = ArrayList.new()
+        if brain then
+            local modData = bandit:getModData()
+            modData.braindead = modData.braindead or Bandit.MakeDeathSnapshot(brain)
+            modData.brainId = brain.id
+            Bandit.PrepareDeathVisuals(bandit)
+        end
 
         local veh = bandit:getVehicle()
         if veh then veh:exit(bandit) end
-
-        inventory:getAllEvalRecurse(predicateRemovable, items)
-        for i=0, items:size()-1 do
-            local item = items:get(i)
-            inventory:Remove(item)
-            inventory:setDrawDirty(true)
-        end
-
-        -- update stuck weapons
-        local stuckLocationList = {"MeatCleaver in Back", "Axe Back", "Knife in Back", "Knife Left Leg", "Knife Right Leg", "Knife Shoulder", "Knife Stomach"}
-        for _, stuckLocation in pairs(stuckLocationList) do
-            local attachedItem = bandit:getAttachedItem(stuckLocation)
-            if attachedItem then
-                inventory:AddItem(attachedItem)
-                inventory:setDrawDirty(true)
-            end
-        end
-
-        if brain then
-            Bandit.UpdateItemsToSpawnAtDeath(bandit, brain)
-        end
-
-        bandit:DoZombieInventory()
-
-        -- drop extra suitcase item 
-        if brain and brain.bag then
-            if brain.bag == "Briefcase" then
-                local bag = BanditCompatibility.InstanceItem("Base.Briefcase")
-                local bagContainer = bag:getItemContainer()
-                if bagContainer then
-                    local rn = ZombRand(3)
-                    if rn == 0 then
-                        for i = 1, 1000 do
-                            local money = BanditCompatibility.InstanceItem("Base.Money")
-                            bagContainer:AddItem(money)
-                        end
-                    elseif rn == 1 then
-                        local c1 = BanditCompatibility.InstanceItem("Base.Corset_Black")
-                        local c2 = BanditCompatibility.InstanceItem("Base.StockingsBlack")
-                        local c3 = BanditCompatibility.InstanceItem("Base.Hat_PeakedCapArmy")
-                        bagContainer:AddItem(c1)
-                        bagContainer:AddItem(c2)
-                        bagContainer:AddItem(c3)
-                    elseif rn == 2 then
-                        local c1 = BanditCompatibility.InstanceItem("Base.Machete")
-                        bagContainer:AddItem(c1)
-                        if BanditCompatibility.GetGameVersion() >= 42 then
-                            local c2 = BanditCompatibility.InstanceItem("Base.Hat_HalloweenMaskVampire")
-                            local c3 = BanditCompatibility.InstanceItem("Base.BlackRobe")
-                            bagContainer:AddItem(c2)
-                            bagContainer:AddItem(c3)
-                        end
-                    end
-                    bandit:getSquare():AddWorldInventoryItem(bag, ZombRandFloat(0.2, 0.8), ZombRandFloat(0.2, 0.8), 0)
-                end
-            end
-        end
 
         Bandit.Say(bandit, "DEAD", true)
 
@@ -2434,15 +2386,9 @@ local function OnZombieDead(bandit)
         bandit:setVariable("LimpSpeed", 0.3)
         bandit:setVariable("RunSpeed", 0.3)
         bandit:setVariable("WalkSpeed", 0.3)
-        bandit:setPrimaryHandItem(nil)
-        bandit:clearAttachedItems()
-        bandit:resetEquippedHandsModels()
         bandit:getModData().isDeadBandit = true
 
         if brain then
-            local args = {}
-            args.id = brain.id
-            sendClientCommand(player, 'Commands', 'BanditRemove', args)
             BanditBrain.Remove(bandit)
         end
 
@@ -2540,31 +2486,6 @@ local function OnZombieDead(bandit)
 
 end
 
-local function OnDeadBodySpawn(body)
-    --[[
-    local hv = body:getHumanVisual()
-    local skin = hv:getSkinTexture()
-    if skin:find("^FemaleBody") or skin:find("^MaleBody") then
-        local age = getGameTime():getWorldAgeHours()
-        body:setReanimateTime(age + ZombRandFloat(0.1, 0.7))
-    end
-    ]]
-    local md = body:getModData()
-    if md.isDeadBandit then
-        if md.isDeadBandit == true then
-            local player = getSpecificPlayer(0)
-            md.isDeadBandit = false
-            local args = {
-                x = body:getX(),
-                y = body:getY(),
-                z = body:getZ(),
-                id = md.brainId
-            }
-            sendClientCommand(player, 'Commands', 'BanditCorpse', args)
-        end
-    end
-end
-
 local function perf()
     print ("BANDIT UPDATE REPORT: invocations: " .. "short: " .. iter1 .. "( " .. sum1.. "), medium: " .. iter2 .. "(" .. sum2 .. "), long: " .. iter3 .. "(" .. sum3.. ")")
     iter1 = 0
@@ -2583,9 +2504,6 @@ Events.OnHitZombie.Add(OnHitZombie)
 
 Events.OnZombieDead.Remove(OnZombieDead)
 Events.OnZombieDead.Add(OnZombieDead)
-
-Events.OnDeadBodySpawn.Remove(OnDeadBodySpawn)
-Events.OnDeadBodySpawn.Add(OnDeadBodySpawn)
 
 -- Events.EveryOneMinute.Remove(perf)
 -- Events.EveryOneMinute.Add(perf)

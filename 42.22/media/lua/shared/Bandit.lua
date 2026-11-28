@@ -360,6 +360,106 @@ function Bandit.ApplyAttachments(bandit, brain)
     bandit:resetModel()
 end
 
+local function copyDeathValue(value, copies)
+    local valueType = type(value)
+    if valueType == "number" or valueType == "string" or valueType == "boolean" then
+        return value
+    end
+    if valueType ~= "table" then return nil end
+
+    copies = copies or {}
+    if copies[value] then return copies[value] end
+
+    local result = {}
+    copies[value] = result
+    for key, childValue in pairs(value) do
+        local copiedKey = copyDeathValue(key, copies)
+        local copiedValue = copyDeathValue(childValue, copies)
+        if copiedKey ~= nil and copiedValue ~= nil then
+            result[copiedKey] = copiedValue
+        end
+    end
+    return result
+end
+
+function Bandit.MakeDeathSnapshot(brain)
+    if not brain then return nil end
+
+    local snapshot = {}
+    local transient = {
+        tasks = true,
+        origin = true,
+        virtual = true,
+        remote = true,
+        recycle = true,
+        lastSeen = true,
+        bornCoords = true,
+        spawnedAtMs = true,
+        needRestore = true
+    }
+    for key, value in pairs(brain) do
+        if not transient[key] then
+            snapshot[key] = copyDeathValue(value)
+        end
+    end
+    return snapshot
+end
+
+function Bandit.PrepareDeathVisuals(bandit)
+    if bandit:isUsingWornItems() then return end
+
+    bandit:getWornItems():setFromItemVisuals(bandit:getItemVisuals())
+    bandit:onWornItemsChanged()
+    bandit:resetModelNextFrame()
+end
+
+local function populateMaterializedDeathBag(bandit, generatedBag)
+    if not generatedBag then return end
+
+    local inventory = bandit:getInventory()
+    local materializedBag = inventory:getItemFromType(generatedBag:getFullType())
+    if not materializedBag or not materializedBag:getInventory() then
+        inventory:AddItem(generatedBag)
+        return
+    end
+
+    local generatedInventory = generatedBag:getInventory()
+    if not generatedInventory then return end
+
+    local targetInventory = materializedBag:getInventory()
+    local generatedItems = generatedInventory:getItems()
+    for i = generatedItems:size() - 1, 0, -1 do
+        targetInventory:AddItem(generatedItems:get(i))
+    end
+    materializedBag:getModData().preserve = true
+end
+
+function Bandit.PrepareDeathInventory(bandit, brain)
+    local modData = bandit:getModData()
+    if modData.deathInventoryPrepared then
+        return modData.braindead
+    end
+
+    local snapshot = Bandit.MakeDeathSnapshot(brain or modData.braindead)
+    if not snapshot then return nil end
+
+    modData.braindead = snapshot
+    modData.brainId = snapshot.id
+    modData.isDeadBandit = true
+
+    BanditBrain.Update(bandit, snapshot)
+    Bandit.ApplyBody(bandit, snapshot)
+    Bandit.ApplyClothing(bandit, snapshot)
+    local generatedBag = Bandit.UpdateItemsToSpawnAtDeath(bandit, snapshot)
+    bandit:DoZombieInventory()
+    populateMaterializedDeathBag(bandit, generatedBag)
+
+    BanditBrain.Remove(bandit)
+
+    modData.deathInventoryPrepared = true
+    return snapshot
+end
+
 -- applies human look for a banditized zombie
 function Bandit.ApplyVisuals(bandit, brain)
     if not bandit then return end
@@ -1358,7 +1458,7 @@ function Bandit.UpdateItemsToSpawnAtDeath(zombie, brain)
             end
         end
     
-        zombie:addItemToSpawnAtDeath(bag)
+        return bag
     end
     
 end

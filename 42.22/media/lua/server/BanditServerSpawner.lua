@@ -469,7 +469,21 @@ local function banditize(zombie, bandit, clan, args)
     return id
 end
 
--- args: pid, waveId or cid, 
+-- bandit profiles of the clan, limited to one gender when args.female is true or false
+local function getClanOptions(args)
+    local banditOptions = BanditCustom.GetFromClan(args.cid)
+    if not banditOptions or args.female == nil then return banditOptions end
+
+    local ret = {}
+    for bid, bandit in pairs(banditOptions) do
+        if (bandit.general.female or false) == args.female then
+            ret[bid] = bandit
+        end
+    end
+    return ret
+end
+
+-- args: pid, waveId or cid, female (optional)
 local function spawnGroup(spawnPoints, args)
     local knockedDown = false
     local crawler = args.crawler and true or false
@@ -485,7 +499,7 @@ local function spawnGroup(spawnPoints, args)
     local clan = BanditCustom.ClanGet(cid)
     if not clan then return end
 
-    local banditOptions = BanditCustom.GetFromClan(cid)
+    local banditOptions = getClanOptions(args)
     if not banditOptions then return end
 
     local keys = {}
@@ -555,12 +569,12 @@ local function nextVirtualId()
 end
 
 -- creates a bandit brain with no body, managed remotely until its position is in a loaded cell
--- args: cid, program, stage, occupation, money, hostile, hostileP, loyal, pid, permanent, key, x, y, z
+-- args: cid, program, stage, occupation, money, hostile, hostileP, loyal, pid, permanent, key, x, y, z, female
 local function spawnVirtual(args)
     local clan = BanditCustom.ClanGet(args.cid)
     if not clan then return end
 
-    local banditOptions = BanditCustom.GetFromClan(args.cid)
+    local banditOptions = getClanOptions(args)
     if not banditOptions then return end
 
     local keys = {}

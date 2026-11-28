@@ -4,6 +4,8 @@ ZombieActions.Aim = {}
 ZombieActions.Aim.onStart = function(zombie, task)
     task.tick = 1
     zombie:setBumpType(task.anim)
+    Bandit.SetAim(zombie, true)
+    zombie:setVariable("BanditWalkType", "WalkAim")
     return true
 end
 
@@ -19,9 +21,4 @@ ZombieActions.Aim.onWorking = function(zombie, task)
         end
     end
     return false
-end
-
-ZombieActions.Aim.onComplete = function(zombie, task)
-    Bandit.SetAim(zombie, true)
-    return true
 end
