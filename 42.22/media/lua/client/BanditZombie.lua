@@ -1,6 +1,9 @@
 -- keep your globals exactly as before
 BanditZombie = BanditZombie or {}
 
+-- Clear the removed block index when this file is hot-reloaded.
+BanditZombie.IterateInBlocks = nil
+
 -- consists of IsoZombie instances
 BanditZombie.Cache = BanditZombie.Cache or {}
 
@@ -16,17 +19,52 @@ BanditZombie.CacheLightZCnt = 0
 BanditZombie.CacheLightB = BanditZombie.CacheLightB or {}
 BanditZombie.CacheLightBCnt = 0
 
+-- Friendly entries have a non-hostile brain; threats include zombies and hostile bandits.
+BanditZombie.CacheLightFriendly = {}
+BanditZombie.CacheLightHostile = {}
+BanditZombie.CacheLightThreat = {}
+
 -- localize frequently-used globals for speed
 local GetZombieID = BanditUtils.GetZombieID
 local IsReanimated = BanditCompatibility.IsReanimatedForGrappleOnly
 local GetBrain = BanditBrain.Get
 local LastTieredZombieUpdatesState = nil
 
+local function updateHostilityCaches(id, light, friendly, hostile, threat)
+    local brain = light.brain
+    if brain and not brain.hostile then
+        if friendly[id] ~= light then
+            friendly[id] = light
+            hostile[id] = nil
+            threat[id] = nil
+        end
+    elseif brain then
+        if hostile[id] ~= light then
+            friendly[id] = nil
+            hostile[id] = light
+            threat[id] = light
+        end
+    else
+        if threat[id] ~= light or hostile[id] then
+            friendly[id] = nil
+            hostile[id] = nil
+            threat[id] = light
+        end
+    end
+end
+
+for id, light in pairs(BanditZombie.CacheLight) do
+    updateHostilityCaches(id, light, BanditZombie.CacheLightFriendly, BanditZombie.CacheLightHostile, BanditZombie.CacheLightThreat)
+end
+
 local function removeZombieFromCaches(id)
     BanditZombie.Cache[id] = nil
     BanditZombie.CacheLight[id] = nil
     BanditZombie.CacheLightB[id] = nil
     BanditZombie.CacheLightZ[id] = nil
+    BanditZombie.CacheLightFriendly[id] = nil
+    BanditZombie.CacheLightHostile[id] = nil
+    BanditZombie.CacheLightThreat[id] = nil
 end
 
 local function getRoomId(zombie)
@@ -89,6 +127,7 @@ local function onZombieUpdate(zombie)
         BanditZombie.CacheLightZ[id] = nil
         BanditZombie.CacheLightB[id] = nil
     end
+    updateHostilityCaches(id, light, BanditZombie.CacheLightFriendly, BanditZombie.CacheLightHostile, BanditZombie.CacheLightThreat)
     -- THIS IS NOW WELL OPTIMIZED
     --print ("time: " .. getTimestampMs() - ts .. "ms, bandit count: " .. BanditZombie.CacheLightBCnt .. ", zombie count: " .. BanditZombie.CacheLightZCnt)
 end
@@ -109,6 +148,9 @@ local function flush()
     local cacheLight = {}
     local cacheLightB = {}
     local cacheLightZ = {}
+    local cacheLightFriendly = {}
+    local cacheLightHostile = {}
+    local cacheLightThreat = {}
 
     local cell = getCell()
     local zombieList = cell:getZombieList()
@@ -156,6 +198,9 @@ local function flush()
 
                 cacheLight[id] = light
             end
+            if cacheLight[id] then
+                updateHostilityCaches(id, light, cacheLightFriendly, cacheLightHostile, cacheLightThreat)
+            end
         end
     end
 
@@ -164,6 +209,9 @@ local function flush()
     BanditZombie.CacheLight = cacheLight
     BanditZombie.CacheLightB = cacheLightB
     BanditZombie.CacheLightZ = cacheLightZ
+    BanditZombie.CacheLightFriendly = cacheLightFriendly
+    BanditZombie.CacheLightHostile = cacheLightHostile
+    BanditZombie.CacheLightThreat = cacheLightThreat
     BanditZombie.CacheLightBCnt = bcnt
     BanditZombie.CacheLightZCnt = zcnt
 
@@ -175,6 +223,8 @@ local function flush()
         LastTieredZombieUpdatesState = shouldEnableTieredUpdates
         -- print ("Tiered zombie updates state changed: " .. tostring(shouldEnableTieredUpdates) .. ", bandit count: " .. BanditZombie.CacheLightBCnt .. " / 50, zombie count: " .. BanditZombie.CacheLightZCnt .. " / 50")
     end
+
+    print ("bcnt: " .. bcnt .. ", zcnt: " .. zcnt)
 
     BanditPermanent.Check()
 end

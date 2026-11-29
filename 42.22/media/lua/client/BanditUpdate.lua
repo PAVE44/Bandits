@@ -16,6 +16,25 @@ local WeaponRangeCache = {
     melee = {},
     ranged = {}
 }
+local InvalidWeaponRangeRetry = {
+    melee = {},
+    ranged = {}
+}
+
+local function ReportInvalidWeaponRange(kind, weaponType, retryKey)
+    local key = retryKey or tostring(weaponType)
+    InvalidWeaponRangeRetry[kind][key] = getTimestampMs() + 10000
+    print("[BANDITS][WARN] Cannot determine " .. kind .. " range for weapon " .. tostring(weaponType))
+end
+
+local function CanRetryWeaponRange(kind, weaponType)
+    local retry = InvalidWeaponRangeRetry[kind][tostring(weaponType)]
+    return not retry or getTimestampMs() >= retry
+end
+
+local function IsValidWeaponRange(range)
+    return type(range) == "number" and range >= 0 and range < math.huge
+end
 
 local function GetAccuracyScopeTier(brain)
     local sight = brain and brain.accuracyBoost or 0
@@ -26,31 +45,57 @@ local function GetAccuracyScopeTier(brain)
 end
 
 local function GetMeleeRangeCached(weaponType)
-    if not weaponType or weaponType == "" then return nil end
-
     local cached = WeaponRangeCache.melee[weaponType]
     if cached then return cached end
+    if not CanRetryWeaponRange("melee", weaponType) then return nil end
+    if type(weaponType) ~= "string" or weaponType == "" then
+        ReportInvalidWeaponRange("melee", weaponType)
+        return nil
+    end
 
     local item = BanditCompatibility.InstanceItem(weaponType)
-    if not item then return nil end
+    if not item or not instanceof(item, "HandWeapon") then
+        ReportInvalidWeaponRange("melee", weaponType)
+        return nil
+    end
 
     local range = item:getMaxRange()
+    if not IsValidWeaponRange(range) then
+        ReportInvalidWeaponRange("melee", weaponType)
+        return nil
+    end
+    InvalidWeaponRangeRetry.melee[weaponType] = nil
     WeaponRangeCache.melee[weaponType] = range
     return range
 end
 
 local function GetRangedRangeCached(weaponType, brain)
-    if not weaponType or weaponType == "" then return nil end
-
-    local key = weaponType .. "|" .. GetAccuracyScopeTier(brain)
+    local key = tostring(weaponType) .. "|" .. GetAccuracyScopeTier(brain)
     local cached = WeaponRangeCache.ranged[key]
     if cached then return cached end
+    if not CanRetryWeaponRange("ranged", key) then return nil end
+    if type(weaponType) ~= "string" or weaponType == "" then
+        ReportInvalidWeaponRange("ranged", weaponType, key)
+        return nil
+    end
 
     local item = BanditCompatibility.InstanceItem(weaponType)
-    if not item then return nil end
+    if not item or not instanceof(item, "HandWeapon") then
+        ReportInvalidWeaponRange("ranged", weaponType, key)
+        return nil
+    end
 
+    if not IsValidWeaponRange(item:getMaxRange()) then
+        ReportInvalidWeaponRange("ranged", weaponType, key)
+        return nil
+    end
     item = BanditUtils.ModifyWeapon(item, brain)
     local range = BanditCompatibility.GetMaxRange(item)
+    if not IsValidWeaponRange(range) then
+        ReportInvalidWeaponRange("ranged", weaponType, key)
+        return nil
+    end
+    InvalidWeaponRangeRetry.ranged[key] = nil
     WeaponRangeCache.ranged[key] = range
     return range
 end
@@ -916,6 +961,25 @@ local function ManageCollisions(bandit)
     return tasks
 end
 
+local function CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendliesBwd)
+    for _, friendly in pairs(BanditZombie.CacheLightFriendly) do
+        if friendly.brain and not friendly.brain.hostile then
+            local dx = zx - friendly.x
+            local dy = zy - friendly.y
+            if math.abs(dx) + math.abs(dy) < maxDistAllowed then
+                local distSq = dx * dx + dy * dy
+                if distSq < 27.04 then
+                    friendlies = friendlies + 1
+                    if distSq < 5.76 then
+                        friendliesBwd = friendliesBwd + 1
+                    end
+                end
+            end
+        end
+    end
+    return friendlies, friendliesBwd
+end
+
 -- manages melee and weapon combat
 local function ManageCombat(bandit)
 
@@ -1025,16 +1089,17 @@ local function ManageCombat(bandit)
                             if weapons.melee then
                                 if not maxRangeMelee then
                                     maxRangeMelee = GetMeleeRangeCached(weapons.melee)
-                                    if not maxRangeMelee then return tasks end
-                                    maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
-                                    local meleeFixRange = maxRangeMelee + 0.1
-                                    maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
+                                    if maxRangeMelee then
+                                        maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
+                                        local meleeFixRange = maxRangeMelee + 0.1
+                                        maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
+                                    end
                                 end
-                                local prone = potentialEnemy:isProne()
                                 
-                                if distSq <= meleeDistPlayerSq then 
+                                if distSq <= meleeDistPlayerSq then
+                                    local prone = potentialEnemy:isProne()
                                     if bandit:isPrimaryEquipped(weapons.melee) then
-                                        if distSq <= maxRangeMeleeSq then
+                                        if maxRangeMeleeSq and distSq <= maxRangeMeleeSq then
                                             local asn = enemyCharacter:getActionStateName()
                                             shove = distSq < 0.25 and not prone and asn ~= "onground" and asn ~= "sitonground" and asn ~= "climbfence" and asn ~= "bumped"
                                             combat = not shove
@@ -1044,7 +1109,7 @@ local function ManageCombat(bandit)
                                         if distSq < 0.30 then
                                             shove = true
                                             combat = false
-                                        elseif asn == "bumped" then
+                                        elseif maxRangeMelee and asn == "bumped" then
                                             switch = true
                                             switchTo = weapons.melee
                                         end
@@ -1057,12 +1122,13 @@ local function ManageCombat(bandit)
                                 if weapons.primary.name and weapons.primary.bulletsLeft > 0 then
                                     if not maxRangeRifle then
                                         maxRangeRifle = GetRangedRangeCached(weapons.primary.name, brain)
-                                        if not maxRangeRifle then return tasks end
-                                        maxRangeRifleSq = maxRangeRifle * maxRangeRifle
-                                        local maxRangeRifleFire = maxRangeRifle + rifleDist
-                                        maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
+                                        if maxRangeRifle then
+                                            maxRangeRifleSq = maxRangeRifle * maxRangeRifle
+                                            local maxRangeRifleFire = maxRangeRifle + rifleDist
+                                            maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
+                                        end
                                     end
-                                    if distSq < maxRangeRifleSq then
+                                    if maxRangeRifleSq and distSq < maxRangeRifleSq then
                                         if bandit:isPrimaryEquipped(weapons.primary.name) then
                                             if distSq < maxRangeRifleFireSq and IsShotClear(bandit, potentialEnemy) then
                                                 firing = true
@@ -1076,12 +1142,13 @@ local function ManageCombat(bandit)
                                 elseif weapons.secondary.name and weapons.secondary.bulletsLeft > 0 then
                                     if not maxRangePistol then
                                         maxRangePistol = GetRangedRangeCached(weapons.secondary.name, brain)
-                                        if not maxRangePistol then return tasks end
-                                        maxRangePistolSq = maxRangePistol * maxRangePistol
-                                        local maxRangePistolFire = maxRangePistol + rifleDist
-                                        maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
+                                        if maxRangePistol then
+                                            maxRangePistolSq = maxRangePistol * maxRangePistol
+                                            local maxRangePistolFire = maxRangePistol + rifleDist
+                                            maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
+                                        end
                                     end
-                                    if distSq < maxRangePistolSq then
+                                    if maxRangePistolSq and distSq < maxRangePistolSq then
                                         if bandit:isPrimaryEquipped(weapons.secondary.name) then
                                             if distSq < maxRangePistolFireSq and IsShotClear(bandit, potentialEnemy) then
                                                 firing = true
@@ -1103,14 +1170,14 @@ local function ManageCombat(bandit)
     
     -- COMBAT AGAINST ZOMBIES AND BANDITS FROM OTHER CLAN
     local cache, potentialEnemyList = BanditZombie.Cache, BanditZombie.CacheLight
+    if not brain.hostile and not brain.hostileP and not brain.loyal then
+        potentialEnemyList = BanditZombie.CacheLightThreat
+    end
+    local maxDistAllowed = brain.weaponsHold and 2 or 57
     for id, potentialEnemy in pairs(potentialEnemyList) do
 
         -- quick manhattan check for performance boost
         -- if BanditUtils.DistToManhattan(potentialEnemy.x, potentialEnemy.y, zx, zy) < 36 then
-        local maxDistAllowed = 57
-        if brain.weaponsHold then
-            maxDistAllowed = 2
-        end
         local distManhattan = math.abs(potentialEnemy.x - zx) + math.abs(potentialEnemy.y - zy)
         if distManhattan < maxDistAllowed then
 
@@ -1119,14 +1186,17 @@ local function ManageCombat(bandit)
      
                 -- load real instance here
                 local potentialEnemy = cache[id]
-                if potentialEnemy:isAlive() and potentialEnemy:getHealth() > 0 and bandit:CanSee(potentialEnemy) then
+                local dx = zx - potentialEnemy:getX()
+                local dy = zy - potentialEnemy:getY()
+                local distSq = (dx * dx) + (dy * dy)
+                -- Nearby enemies still affect threat counts even when they cannot become the target.
+                if potentialEnemy:isAlive() and potentialEnemy:getHealth() > 0
+                    and (distSq < bestDistSq or distSq < escapeDistSq)
+                    and bandit:CanSee(potentialEnemy) then
                 --- if true then
                     local pesq = potentialEnemy:getSquare()
                     if pesq and not banditSquare:isSomethingTo(pesq) then
-                        local px, py, pz = potentialEnemy:getX(), potentialEnemy:getY(), potentialEnemy:getZ()
-                        local dx = zx - px
-                        local dy = zy - py
-                        local distSq = (dx * dx) + (dy * dy)
+                        local pz = potentialEnemy:getZ()
                         local spottedScore = CalcSpottedScore(potentialEnemy, distSq)
                         if spottedScore > 0.49 then
                             if distSq < escapeDistSq and not potentialEnemy:isProne() then
@@ -1151,12 +1221,13 @@ local function ManageCombat(bandit)
                                     if weapons.primary.name and weapons.primary.bulletsLeft > 0 then
                                         if not maxRangeRifle then
                                             maxRangeRifle = GetRangedRangeCached(weapons.primary.name, brain)
-                                            if not maxRangeRifle then return tasks end
-                                            maxRangeRifleSq = maxRangeRifle * maxRangeRifle
-                                            local maxRangeRifleFire = maxRangeRifle + rifleDist
-                                            maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
+                                            if maxRangeRifle then
+                                                maxRangeRifleSq = maxRangeRifle * maxRangeRifle
+                                                local maxRangeRifleFire = maxRangeRifle + rifleDist
+                                                maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
+                                            end
                                         end
-                                        if distSq < maxRangeRifleSq then
+                                        if maxRangeRifleSq and distSq < maxRangeRifleSq then
                                             if bandit:isPrimaryEquipped(weapons.primary.name) then
                                                 if distSq < maxRangeRifleFireSq and IsShotClear(bandit, potentialEnemy) then
                                                     firing = true
@@ -1171,12 +1242,13 @@ local function ManageCombat(bandit)
                                     elseif weapons.secondary.name and weapons.secondary.bulletsLeft > 0 then
                                         if not maxRangePistol then
                                             maxRangePistol = GetRangedRangeCached(weapons.secondary.name, brain)
-                                            if not maxRangePistol then return tasks end
-                                            maxRangePistolSq = maxRangePistol * maxRangePistol
-                                            local maxRangePistolFire = maxRangePistol + rifleDist
-                                            maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
+                                            if maxRangePistol then
+                                                maxRangePistolSq = maxRangePistol * maxRangePistol
+                                                local maxRangePistolFire = maxRangePistol + rifleDist
+                                                maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
+                                            end
                                         end
-                                        if distSq < maxRangePistolSq then
+                                        if maxRangePistolSq and distSq < maxRangePistolSq then
                                             if bandit:isPrimaryEquipped(weapons.secondary.name) then
                                                 if distSq < maxRangePistolFireSq and IsShotClear(bandit, potentialEnemy) then
                                                     firing = true
@@ -1193,12 +1265,13 @@ local function ManageCombat(bandit)
                                     if bandit:isPrimaryEquipped(weapons.melee) then
                                         if not maxRangeMelee then
                                             maxRangeMelee = GetMeleeRangeCached(weapons.melee)
-                                            if not maxRangeMelee then return tasks end
-                                            maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
-                                            local meleeFixRange = maxRangeMelee + 0.1
-                                            maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
+                                            if maxRangeMelee then
+                                                maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
+                                                local meleeFixRange = maxRangeMelee + 0.1
+                                                maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
+                                            end
                                         end
-                                        if distSq <= maxRangeMeleeWithFixSq then
+                                        if maxRangeMeleeWithFixSq and distSq <= maxRangeMeleeWithFixSq then
                                             combat = true
                                         end
                                     else
@@ -1222,7 +1295,9 @@ local function ManageCombat(bandit)
             end
         end
     end
-
+    if potentialEnemyList == BanditZombie.CacheLightThreat and (combat or enemies >= 2) then
+        friendlies, friendliesBwd = CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendliesBwd)
+    end
     if BanditUtils.GetGameMode() == "Multiplayer" and IsWindowClose(bandit) then
         if bandit:getPrimaryHandItem() then
             bandit:setPrimaryHandItem(nil)
@@ -2220,7 +2295,7 @@ local function OnBanditUpdate(zombie)
     if bandit:isCrawling() then
         Bandit.Say(bandit, "DEAD")
     end
-    
+
     GenerateTask(bandit)
 
     local task = Bandit.GetTask(bandit)
