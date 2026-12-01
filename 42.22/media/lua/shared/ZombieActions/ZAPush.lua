@@ -76,8 +76,10 @@ end
 ZombieActions.Push.onWorking = function(bandit, task)
     bandit:faceLocationF(task.x, task.y)
 
+    -- bandit:addLineChatElement("Pushing!", 0.2, 0.8, 0.1)
+
     local bumpType = bandit:getBumpType()
-    if bumpType ~= task.anim then return task.hit == true end
+    if bumpType ~= task.anim then return true end
 
     if not task.hit and bandit:getVariableBoolean("BanditHit") then
         bandit:setVariable("BanditHit", false)

@@ -268,7 +268,7 @@ function BanditUtils.Hit(shooter, item, victim, damageSplit)
     -- Logistic curve
     local function calculateHitChance(distance, accuracy)
         local baseChance = 9000  -- 90% hit chance at point blank
-        local d50 = 16 + accuracy -- Distance where hit chance is 50%
+        local d50 = 18 + accuracy -- Distance where hit chance is 50%
         local k = 0.13   -- Steepness of falloff
         local floor = 1200 -- Minimal hit chance
         return floor + (baseChance - floor) / (1 + math.exp(k * (distance - d50)))

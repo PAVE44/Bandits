@@ -1763,7 +1763,6 @@
 	general: exp1 = 3
 	general: exp2 = 0
 	general: exp3 = 0
-	clothing: Hat = Base.Hat_BaseballCap
 	clothing: TankTop = Base.Vest_DefaultTEXTURE
 	clothing: Shirt = Base.Shirt_Lumberjack
 	clothing: PantsExtra = Base.Dungarees

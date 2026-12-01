@@ -3,6 +3,7 @@ BanditCustom = BanditCustom or {}
 
 BanditCustom.banditData = {}
 BanditCustom.clanData = {}
+BanditCustom.modBanditSources = {}
 
 -- BanditCustom.filePath = getFileSeparator() .. "media" .. getFileSeparator() .. "bandits" .. getFileSeparator()
 BanditCustom.filePath = BanditCompatibility.GetConfigPath()
@@ -136,80 +137,42 @@ BanditCustom.clanNouns =
 }
 
 local saveFile = function()
-    local mods = BanditCustom.GetMods()
-    table.insert(mods, "LOCAL")
-
-    local globalClanFileName = BanditCustom.filePath .. BanditCustom.clanFile
-    local globalClanFile = getFileWriter(globalClanFileName, true, false)
-    local globalClanOutput = ""
-
-    for i=1, #mods do
-        local modid = mods[i]
-        local banditFileName
-        local banditFile
-        local clanFileName
-        local clanFile
-        if modid == "LOCAL" then
-            banditFileName = BanditCustom.filePath .. BanditCustom.banditFile
-            banditFile = getFileWriter(banditFileName, true, false)
-        else
-            banditFileName = BanditCustom.filePath .. BanditCustom.banditFile
-            banditFile = getModFileWriter(modid, banditFileName, true, false)
-            clanFileName = BanditCustom.filePath .. BanditCustom.clanFile
-            clanFile = getModFileWriter(modid, clanFileName, true, false)
-        end
-
-        if banditFile then
-            local data = BanditCustom.banditData
-            local banditOutput = ""
-            local clanOutput = ""
-            local cids = {}
-            for id, sections in pairs(data) do
-                if sections.general.modid == modid then
-
-                    banditOutput = banditOutput .. "[" .. id .. "]\n"
-                    for sname, tab in pairs(sections) do
-                        for k, v in pairs(tab) do
-                            banditOutput = banditOutput .. "\t" .. sname .. ": " .. k .. " = " .. tostring(v) .. "\n"
-                        end
-                    end
-                    banditOutput = banditOutput .. "\n"
-
-                    local cid = sections.general.cid
-                    if not cids[cid] then
-                        local clanData = BanditCustom.clanData[cid]
-                        if not clanData then
-                            clanData = BanditCustom.ClanCreate(cid)
-                        end
-                        local o = ""
-                        o = o .. "[" .. cid .. "]\n"
-                        for sname, tab in pairs(clanData) do
-                            for k, v in pairs(tab) do
-                                o = o .. "\t" .. sname .. ": " .. k .. " = " .. tostring(v) .. "\n"
-                            end
-                        end
-                        o = o .. "\n"
-
-                        clanOutput = clanOutput .. o
-                        globalClanOutput = globalClanOutput .. o
-                        cids[cid] = true
-                    end
+    local function serializeRecord(id, sections, localBandit)
+        local output = "[" .. id .. "]\n"
+        for sname, tab in pairs(sections) do
+            for k, v in pairs(tab) do
+                if localBandit and sname == "general" and k == "modid" then
+                    v = "LOCAL"
                 end
+                output = output .. "\t" .. sname .. ": " .. k .. " = " .. tostring(v) .. "\n"
             end
-            banditFile:write(banditOutput)
-            banditFile:close()
+        end
+        return output .. "\n"
+    end
 
-            if clanFile then
-                clanFile:write(clanOutput)
-                clanFile:close()
-            end
+    local banditOutput = ""
+    for id, data in pairs(BanditCustom.banditData) do
+        if not BanditCustom.IsModBandit(id) then
+            banditOutput = banditOutput .. serializeRecord(id, data, true)
+        end
+        if not BanditCustom.clanData[data.general.cid] then
+            BanditCustom.ClanCreate(data.general.cid)
         end
     end
 
-    if globalClanFile then
-        globalClanFile:write(globalClanOutput)
-        globalClanFile:close()
+    local clanOutput = ""
+    for id, data in pairs(BanditCustom.clanData) do
+        clanOutput = clanOutput .. serializeRecord(id, data, false)
     end
+
+    local banditFile = assert(getFileWriter(BanditCustom.filePath .. BanditCustom.banditFile, true, false),
+        "BanditCustom: unable to open local bandit file for writing")
+    banditFile:write(banditOutput)
+    banditFile:close()
+    local clanFile = assert(getFileWriter(BanditCustom.filePath .. BanditCustom.clanFile, true, false),
+        "BanditCustom: unable to open local clan file for writing")
+    clanFile:write(clanOutput)
+    clanFile:close()
 end
 
 local loadFile = function(dataKey, fileName)
@@ -232,6 +195,17 @@ local loadFile = function(dataKey, fileName)
         if modid == "Bandits2" and isIngameState() then
             if SandboxVars.Bandits.General_OriginalBandits then
                 table.insert(modList, modid)
+            elseif dataKey == "banditData" then
+                local file = getModFileReader(modid, fileName, false)
+                if file then
+                    while true do
+                        local line = file:readLine()
+                        if not line then break end
+                        local id = line:match("%[(%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x)%]")
+                        if id then BanditCustom.modBanditSources[id] = modid end
+                    end
+                    file:close()
+                end
             end
         else
             table.insert(modList, modid)
@@ -265,12 +239,17 @@ local loadFile = function(dataKey, fileName)
                 -- guid match
                 if line:match("%[(%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x)%]") then
                     id = line:match("%[(%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x)%]")
+                    if dataKey == "banditData" and modid ~= "LOCAL" then
+                        BanditCustom.modBanditSources[id] = modid
+                    end
                 end
 
                 -- format:
                 -- section: key=value
                 local s, k, v = line:match("([%w_]+)%s*:%s*([%w_]+)%s*=%s*([^ \n]*)")
-                if id and k and v then
+                local protectedBandit = dataKey == "banditData"
+                    and modid == "LOCAL" and BanditCustom.modBanditSources[id]
+                if id and k and v and not protectedBandit then
                     if v == "true" then 
                         v = true 
                     elseif v == "false" then
@@ -317,8 +296,45 @@ end
 BanditCustom.Load = function()
     BanditCustom.banditData = {}
     BanditCustom.clanData = {}
+    BanditCustom.modBanditSources = {}
     loadFile("banditData", BanditCustom.filePath .. BanditCustom.banditFile)
     loadFile("clanData", BanditCustom.filePath .. BanditCustom.clanFile)
+end
+
+BanditCustom.IsModBandit = function(bid)
+    return BanditCustom.modBanditSources[bid] ~= nil
+end
+
+BanditCustom.IsMixedClan = function(cid)
+    local hasMod, hasLocal = false, false
+    for bid, data in pairs(BanditCustom.banditData) do
+        if data.general.cid == cid then
+            if BanditCustom.IsModBandit(bid) then
+                hasMod = true
+            else
+                hasLocal = true
+            end
+        end
+    end
+    return hasMod and hasLocal
+end
+
+BanditCustom.ApplySyncedData = function(banditData, clanData)
+    assert(type(banditData) == "table" and type(clanData) == "table", "BanditCustom: invalid synced data")
+    BanditCustom.Load()
+    local merged = {}
+    for id, data in pairs(BanditCustom.banditData) do
+        if BanditCustom.IsModBandit(id) then
+            merged[id] = data
+        end
+    end
+    for id, data in pairs(banditData) do
+        if not BanditCustom.IsModBandit(id) then
+            merged[id] = data
+        end
+    end
+    BanditCustom.banditData = merged
+    BanditCustom.clanData = clanData
 end
 
 BanditCustom.Save = function()

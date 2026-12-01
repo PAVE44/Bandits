@@ -383,7 +383,8 @@ local function makeBrain(id, bandit, clan, args, bx, by, bz, female)
     brain.tasks = {}
 
     -- bandit differentiators
-    brain.rnd = {ZombRand(2), ZombRand(10), ZombRand(100), ZombRand(1000), ZombRand(10000)}
+    brain.rnd = args.rnd and copyBrainData(args.rnd)
+        or {ZombRand(2), ZombRand(10), ZombRand(100), ZombRand(1000), ZombRand(10000)}
 
     brain.personality = {}
 
@@ -628,6 +629,7 @@ local function spawnRestore(brain)
     args.occupation = brain.occupation
     args.permaInv = brain.permaInv
     args.money = brain.money
+    args.rnd = brain.rnd
     args.loyal = brain.loyal
     args.master = brain.pid
     args.permanent = brain.permanent

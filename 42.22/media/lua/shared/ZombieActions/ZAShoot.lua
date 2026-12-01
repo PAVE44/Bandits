@@ -80,9 +80,9 @@ ZombieActions.Shoot.onStart = function(bandit, task)
     bandit:setBumpType(task.anim)
 
     -- apply a slight random offset to the firing direction (degrees)
-    local maxAimOffset = 5
+    local maxAimOffset = 2
     if task.auto then
-        maxAimOffset = maxAimOffset * 1.5
+        maxAimOffset = maxAimOffset * 1.3
     end
     local aimOffset = ZombRandFloat(0, 2 * maxAimOffset) - maxAimOffset
     task.fireAngle = bandit:getDirectionAngle() + aimOffset

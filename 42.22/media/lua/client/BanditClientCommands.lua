@@ -40,8 +40,7 @@ ZSClient.Commands.UpdateHealth  = function(args)
 end
 
 ZSClient.Commands.SendCustomToClients = function(args)
-    BanditCustom.banditData = args.banditData
-    BanditCustom.clanData = args.clanData
+    BanditCustom.ApplySyncedData(args.banditData, args.clanData)
     BanditCustom.Save()
 end
 

@@ -224,7 +224,7 @@ local function flush()
         -- print ("Tiered zombie updates state changed: " .. tostring(shouldEnableTieredUpdates) .. ", bandit count: " .. BanditZombie.CacheLightBCnt .. " / 50, zombie count: " .. BanditZombie.CacheLightZCnt .. " / 50")
     end
 
-    print ("bcnt: " .. bcnt .. ", zcnt: " .. zcnt)
+    -- print ("bcnt: " .. bcnt .. ", zcnt: " .. zcnt)
 
     BanditPermanent.Check()
 end

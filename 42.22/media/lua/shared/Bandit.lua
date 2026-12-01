@@ -64,6 +64,179 @@ Bandit.Expertise.Traitor = 14
 Bandit.Expertise.Sacrificer = 15
 Bandit.Expertise.Zombiemaster = 16
 
+Bandit.ColorSets = {
+    ["Classic elegance"] = {
+        {r=36, g=59, b=85},
+        {r=245, g=243, b=238},
+        {r=193, g=154, b=107}
+    },
+    ["Earthy tones"] = {
+        {r=96, g=107, b=69},
+        {r=216, g=195, b=165},
+        {r=96, g=69, b=45}
+    },
+    ["Urban casual"] = {
+        {r=56, g=60, b=64},
+        {r=114, g=47, b=64},
+        {r=191, g=195, b=199}
+    },
+    ["Coastal"] = {
+        {r=135, g=182, b=213},
+        {r=216, g=195, b=165},
+        {r=245, g=243, b=238}
+    },
+    ["Autumn"] = {
+        {r=163, g=79, b=50},
+        {r=73, g=53, b=42},
+        {r=233, g=223, b=200}
+    },
+    ["Modern minimal"] = {
+        {r=34, g=34, b=34},
+        {r=154, g=154, b=147},
+        {r=234, g=230, b=220}
+    },
+    ["Forest"] = {
+        {r=41, g=76, b=58},
+        {r=181, g=139, b=90},
+        {r=240, g=233, b=216}
+    },
+    ["Refined casual"] = {
+        {r=40, g=91, b=90},
+        {r=168, g=153, b=133},
+        {r=233, g=223, b=200}
+    },
+    ["Warm contrast"] = {
+        {r=188, g=98, b=69},
+        {r=41, g=59, b=86},
+        {r=215, g=194, b=163}
+    },
+    ["Scandinavian"] = {
+        {r=120, g=149, b=168},
+        {r=197, g=201, b=201},
+        {r=66, g=71, b=75}
+    },
+    ["Military inspired"] = {
+        {r=133, g=128, b=90},
+        {r=37, g=37, b=37},
+        {r=213, g=194, b=161}
+    },
+    ["Burgundy elegance"] = {
+        {r=112, g=47, b=66},
+        {r=66, g=66, b=66},
+        {r=217, g=203, b=181}
+    },
+    ["Mediterranean"] = {
+        {r=70, g=107, b=145},
+        {r=186, g=104, b=77},
+        {r=240, g=233, b=218}
+    },
+    ["Muted sophistication"] = {
+        {r=154, g=166, b=139},
+        {r=89, g=67, b=55},
+        {r=240, g=232, b=214}
+    },
+    ["Winter"] = {
+        {r=32, g=45, b=69},
+        {r=113, g=53, b=71},
+        {r=197, g=200, b=202}
+    },
+    ["Natural simplicity"] = {
+        {r=115, g=123, b=80},
+        {r=228, g=216, b=194},
+        {r=80, g=59, b=48}
+    },
+    ["Contemporary"] = {
+        {r=83, g=107, b=128},
+        {r=166, g=108, b=67},
+        {r=59, g=61, b=64}
+    },
+    ["Warm neutrals"] = {
+        {r=81, g=57, b=46},
+        {r=191, g=149, b=103},
+        {r=240, g=229, b=210}
+    },
+    ["Subtle colour"] = {
+        {r=184, g=135, b=135},
+        {r=104, g=112, b=75},
+        {r=65, g=65, b=65}
+    },
+    ["Bold casual"] = {
+        {r=196, g=154, b=53},
+        {r=38, g=61, b=89},
+        {r=80, g=58, b=44}
+    },
+    ["Dusty rose"] = {
+        {r=196, g=143, b=152},
+        {r=65, g=65, b=71},
+        {r=217, g=200, b=181}
+    },
+    ["Rose elegance"] = {
+        {r=184, g=117, b=131},
+        {r=99, g=63, b=89},
+        {r=240, g=232, b=220}
+    },
+    ["Lavender casual"] = {
+        {r=169, g=154, b=197},
+        {r=89, g=109, b=133},
+        {r=199, g=199, b=202}
+    },
+    ["Violet contrast"] = {
+        {r=101, g=68, b=119},
+        {r=189, g=149, b=107},
+        {r=238, g=226, b=204}
+    },
+    ["Mauve sophistication"] = {
+        {r=167, g=125, b=145},
+        {r=80, g=59, b=59},
+        {r=184, g=176, b=165}
+    },
+    ["Soft romantic"] = {
+        {r=217, g=166, b=172},
+        {r=146, g=157, b=130},
+        {r=241, g=233, b=221}
+    },
+    ["Purple elegance"] = {
+        {r=89, g=54, b=95},
+        {r=193, g=141, b=155},
+        {r=198, g=197, b=201}
+    },
+    ["Rosewood"] = {
+        {r=133, g=77, b=89},
+        {r=116, g=118, b=83},
+        {r=214, g=194, b=165}
+    },
+    ["Pastel violet"] = {
+        {r=184, g=167, b=209},
+        {r=129, g=153, b=173},
+        {r=239, g=229, b=212}
+    },
+    ["Berry tones"] = {
+        {r=132, g=61, b=97},
+        {r=212, g=160, b=169},
+        {r=65, g=64, b=71}
+    },
+    ["Warm mauve"] = {
+        {r=188, g=133, b=133},
+        {r=150, g=132, b=119},
+        {r=80, g=59, b=50}
+    },
+    ["Midnight violet"] = {
+        {r=64, g=51, b=79},
+        {r=183, g=127, b=141},
+        {r=185, g=187, b=194}
+    }
+}
+
+local colorSetNames = {}
+Bandit.RebuildColorSets = function()
+    colorSetNames = {}
+    for name in pairs(Bandit.ColorSets) do
+        table.insert(colorSetNames, name)
+    end
+    table.sort(colorSetNames)
+end
+Bandit.RebuildColorSets()
+
 Bandit.Engine = true
 
 local function predicateAll(item)
@@ -160,10 +333,20 @@ local function applyClothing(bandit, brain)
                     itemVisual:setItemType(itemType)
                     itemVisual:setClothingItemName(itemType)
 
-                    if brain.tint[bodyLocation] then
-                        local color = BanditUtils.dec2rgb(brain.tint[bodyLocation])
-                        local immutableColor = ImmutableColor.new(color.r, color.g, color.b, 1)
-                        itemVisual:setTint(immutableColor)
+                    if item:allowRandomTint() then
+                        if brain.tint[bodyLocation] then
+                            local color = BanditUtils.dec2rgb(brain.tint[bodyLocation])
+                            local immutableColor = ImmutableColor.new(color.r, color.g, color.b, 1)
+                            itemVisual:setTint(immutableColor)
+                        else
+                            local palette = Bandit.ColorSets[colorSetNames[brain.rnd[3] % #colorSetNames + 1]]
+                            local hash = 0
+                            for i = 1, #bodyLocation do
+                                hash = (hash * 31 + string.byte(bodyLocation, i)) % 2147483647
+                            end
+                            local color = palette[hash % #palette + 1]
+                            itemVisual:setTint(ImmutableColor.new(color.r / 255, color.g / 255, color.b / 255, 1))
+                        end
                     end
 
                     itemVisuals:add(itemVisual)
@@ -1038,8 +1221,17 @@ function Bandit.UpdateItemsToSpawnAtDeath(zombie, brain)
         end
     end
 
-    if brain.money then
-        for i = 1, brain.money do
+    if brain.money and brain.money >= 1 then
+        local money = math.floor(brain.money)
+        local bundleValue = 100
+        for i = 1, math.floor(money / bundleValue) do
+            local item = BanditCompatibility.InstanceItem("Base.MoneyBundle")
+            if item then
+                item:getModData().preserve = true
+                zombie:addItemToSpawnAtDeath(item)
+            end
+        end
+        for i = 1, money % bundleValue do
             local item = BanditCompatibility.InstanceItem("Base.Money")
             if item then
                 item:getModData().preserve = true

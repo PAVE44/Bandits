@@ -8,8 +8,7 @@ end
 
 BanditServer.Custom.ReceiveFromClient  = function(player, args)
     print("[BANDITS] Received Custom Bandits data from client.")
-    BanditCustom.banditData = args.banditData
-    BanditCustom.clanData = args.clanData
+    BanditCustom.ApplySyncedData(args.banditData, args.clanData)
     BanditCustom.Save()
     BanditServer.Custom.SendStats()
 end
