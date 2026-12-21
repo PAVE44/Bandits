@@ -379,31 +379,33 @@ local function Hit(attacker, item, victim, hr)
         local protected = false
         if vehicle then
             local square = vehicle:getSquare()
-            victim:playSound("HitVehicleWindowWithWeapon")
-            local seat = vehicle:getSeat(victim) + 1
-            local windowName = passengerToWindow[seat]
-            local vehiclePart = vehicle:getPartById(windowName)
-            if vehiclePart and vehiclePart:getInventoryItem() then
-                protected = false
-                local window = vehiclePart:getWindow()
-                if window and not window:isOpen() then
-                    local vehiclePartId = vehiclePart:getId()
-                    local windowDmg = 22
-                    vehiclePart:damage(windowDmg)
+            if square then 
+                victim:playSound("HitVehicleWindowWithWeapon")
+                local seat = vehicle:getSeat(victim) + 1
+                local windowName = passengerToWindow[seat]
+                local vehiclePart = vehicle:getPartById(windowName)
+                if vehiclePart and vehiclePart:getInventoryItem() then
+                    protected = false
+                    local window = vehiclePart:getWindow()
+                    if window and not window:isOpen() then
+                        local vehiclePartId = vehiclePart:getId()
+                        local windowDmg = 22
+                        vehiclePart:damage(windowDmg)
 
-                    if vehiclePart:getCondition() <= 0 then
-                        vehiclePart:setInventoryItem(nil)
-                        square:playSound("SmashWindow")
-                    else
-                        protected = true
-                        square:playSound("BreakGlassItem")
+                        if vehiclePart:getCondition() <= 0 then
+                            vehiclePart:setInventoryItem(nil)
+                            square:playSound("SmashWindow")
+                        else
+                            protected = true
+                            square:playSound("BreakGlassItem")
+                        end
+
+                        vehicle:updatePartStats()
+
+                        local player = getSpecificPlayer(0)
+                        local args = {x=square:getX(), y=square:getY(), id=vehiclePartId, dmg=windowDmg}
+                        sendClientCommand(player, 'Commands', 'VehiclePartDamage', args)
                     end
-
-                    vehicle:updatePartStats()
-
-                    local player = getSpecificPlayer(0)
-                    local args = {x=square:getX(), y=square:getY(), id=vehiclePartId, dmg=windowDmg}
-                    sendClientCommand(player, 'Commands', 'VehiclePartDamage', args)
                 end
             end
         else

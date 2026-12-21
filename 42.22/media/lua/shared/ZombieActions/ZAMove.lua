@@ -27,7 +27,17 @@ ZombieActions.Move.onStart = function(zombie, task)
     end
 
     if BanditUtils.IsController(zombie) then
-        zombie:getPathFindBehavior2():pathToLocationF(task.x, task.y, task.z)
+        local finder = zombie:getPathFindBehavior2()
+        finder:pathToLocationF(task.x, task.y, task.z)
+        local brain = BanditBrain.Get(zombie)
+        if brain and not (brain.hostile or brain.hostileP) then
+            local wasCrawler = zombie:isCrawling()
+            zombie:setCrawler(true)
+            local ok, err = pcall(function() finder:update() end)
+            zombie:setCrawler(wasCrawler)
+            if not ok then error(err) end
+        end
+
         -- force PathFindState: it owns path2 and runs PathFindBehavior2.update() itself
         zombie:setVariable("bPathfind", true)
         zombie:setVariable("bMoving", false)
@@ -38,6 +48,12 @@ ZombieActions.Move.onStart = function(zombie, task)
 end
 
 ZombieActions.Move.onWorking = function(zombie, task)
+
+    -- optional arrival radius: passes through an intermediate point instead of stopping on it
+    if task.reach then
+        local dx, dy = task.x - zombie:getX(), task.y - zombie:getY()
+        if dx * dx + dy * dy <= task.reach * task.reach then return true end
+    end
 
     --zombie:setCollideType(nil)
 

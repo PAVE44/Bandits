@@ -1186,98 +1186,100 @@ local function ManageCombat(bandit)
      
                 -- load real instance here
                 local potentialEnemy = cache[id]
-                local dx = zx - potentialEnemy:getX()
-                local dy = zy - potentialEnemy:getY()
-                local distSq = (dx * dx) + (dy * dy)
-                -- Nearby enemies still affect threat counts even when they cannot become the target.
-                if potentialEnemy:isAlive() and potentialEnemy:getHealth() > 0
-                    and (distSq < bestDistSq or distSq < escapeDistSq)
-                    and bandit:CanSee(potentialEnemy) then
-                --- if true then
-                    local pesq = potentialEnemy:getSquare()
-                    if pesq and not banditSquare:isSomethingTo(pesq) then
-                        local pz = potentialEnemy:getZ()
-                        local spottedScore = CalcSpottedScore(potentialEnemy, distSq)
-                        if spottedScore > 0.49 then
-                            if distSq < escapeDistSq and not potentialEnemy:isProne() then
-                                enemies = enemies + 1
-                                if distSq < bwdDistSq  then
-                                    enemiesBwd = enemiesBwd + 1
+                if potentialEnemy then 
+                    local dx = zx - potentialEnemy:getX()
+                    local dy = zy - potentialEnemy:getY()
+                    local distSq = (dx * dx) + (dy * dy)
+                    -- Nearby enemies still affect threat counts even when they cannot become the target.
+                    if potentialEnemy:isAlive() and potentialEnemy:getHealth() > 0
+                        and (distSq < bestDistSq or distSq < escapeDistSq)
+                        and bandit:CanSee(potentialEnemy) then
+                    --- if true then
+                        local pesq = potentialEnemy:getSquare()
+                        if pesq and not banditSquare:isSomethingTo(pesq) then
+                            local pz = potentialEnemy:getZ()
+                            local spottedScore = CalcSpottedScore(potentialEnemy, distSq)
+                            if spottedScore > 0.49 then
+                                if distSq < escapeDistSq and not potentialEnemy:isProne() then
+                                    enemies = enemies + 1
+                                    if distSq < bwdDistSq  then
+                                        enemiesBwd = enemiesBwd + 1
+                                    end
                                 end
-                            end
-                            if distSq < bestDistSq then
-                                bestDistSq, enemyCharacter = distSq, potentialEnemy
+                                if distSq < bestDistSq then
+                                    bestDistSq, enemyCharacter = distSq, potentialEnemy
 
-                                --reset action flags, only one can be true
-                                combat, switch, firing, shove, stomp, escape = false, false, false, false, false, false
-                                
-                                if distSq <= 1 and math.abs(zz - pz) < 0.8 then
-                                    if enemyCharacter:isProne() then
-                                        stomp = true
-                                    else
-                                        shove = true
-                                    end
-                                elseif not isOutOfAmmo then
-                                    if weapons.primary.name and weapons.primary.bulletsLeft > 0 then
-                                        if not maxRangeRifle then
-                                            maxRangeRifle = GetRangedRangeCached(weapons.primary.name, brain)
-                                            if maxRangeRifle then
-                                                maxRangeRifleSq = maxRangeRifle * maxRangeRifle
-                                                local maxRangeRifleFire = maxRangeRifle + rifleDist
-                                                maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
-                                            end
+                                    --reset action flags, only one can be true
+                                    combat, switch, firing, shove, stomp, escape = false, false, false, false, false, false
+                                    
+                                    if distSq <= 1 and math.abs(zz - pz) < 0.8 then
+                                        if enemyCharacter:isProne() then
+                                            stomp = true
+                                        else
+                                            shove = true
                                         end
-                                        if maxRangeRifleSq and distSq < maxRangeRifleSq then
-                                            if bandit:isPrimaryEquipped(weapons.primary.name) then
-                                                if distSq < maxRangeRifleFireSq and IsShotClear(bandit, potentialEnemy) then
-                                                    firing = true
+                                    elseif not isOutOfAmmo then
+                                        if weapons.primary.name and weapons.primary.bulletsLeft > 0 then
+                                            if not maxRangeRifle then
+                                                maxRangeRifle = GetRangedRangeCached(weapons.primary.name, brain)
+                                                if maxRangeRifle then
+                                                    maxRangeRifleSq = maxRangeRifle * maxRangeRifle
+                                                    local maxRangeRifleFire = maxRangeRifle + rifleDist
+                                                    maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
                                                 end
-                                            elseif not reload then
-                                                Bandit.Say(bandit, "SPOTTED")
-                                                switch = true
-                                                switchTo = weapons.primary.name
-                                                -- bandit:addLineChatElement("Primary" .. dist, 0.8, 0.8, 0.1)
                                             end
-                                        end
-                                    elseif weapons.secondary.name and weapons.secondary.bulletsLeft > 0 then
-                                        if not maxRangePistol then
-                                            maxRangePistol = GetRangedRangeCached(weapons.secondary.name, brain)
-                                            if maxRangePistol then
-                                                maxRangePistolSq = maxRangePistol * maxRangePistol
-                                                local maxRangePistolFire = maxRangePistol + rifleDist
-                                                maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
-                                            end
-                                        end
-                                        if maxRangePistolSq and distSq < maxRangePistolSq then
-                                            if bandit:isPrimaryEquipped(weapons.secondary.name) then
-                                                if distSq < maxRangePistolFireSq and IsShotClear(bandit, potentialEnemy) then
-                                                    firing = true
+                                            if maxRangeRifleSq and distSq < maxRangeRifleSq then
+                                                if bandit:isPrimaryEquipped(weapons.primary.name) then
+                                                    if distSq < maxRangeRifleFireSq and IsShotClear(bandit, potentialEnemy) then
+                                                        firing = true
+                                                    end
+                                                elseif not reload then
+                                                    Bandit.Say(bandit, "SPOTTED")
+                                                    switch = true
+                                                    switchTo = weapons.primary.name
+                                                    -- bandit:addLineChatElement("Primary" .. dist, 0.8, 0.8, 0.1)
                                                 end
-                                            elseif not reload then
-                                                Bandit.Say(bandit, "SPOTTED")
-                                                switch = true
-                                                switchTo = weapons.secondary.name
-                                                -- bandit:addLineChatElement("Secondary" .. dist, 0.8, 0.8, 0.1)
+                                            end
+                                        elseif weapons.secondary.name and weapons.secondary.bulletsLeft > 0 then
+                                            if not maxRangePistol then
+                                                maxRangePistol = GetRangedRangeCached(weapons.secondary.name, brain)
+                                                if maxRangePistol then
+                                                    maxRangePistolSq = maxRangePistol * maxRangePistol
+                                                    local maxRangePistolFire = maxRangePistol + rifleDist
+                                                    maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
+                                                end
+                                            end
+                                            if maxRangePistolSq and distSq < maxRangePistolSq then
+                                                if bandit:isPrimaryEquipped(weapons.secondary.name) then
+                                                    if distSq < maxRangePistolFireSq and IsShotClear(bandit, potentialEnemy) then
+                                                        firing = true
+                                                    end
+                                                elseif not reload then
+                                                    Bandit.Say(bandit, "SPOTTED")
+                                                    switch = true
+                                                    switchTo = weapons.secondary.name
+                                                    -- bandit:addLineChatElement("Secondary" .. dist, 0.8, 0.8, 0.1)
+                                                end
                                             end
                                         end
-                                    end
-                                elseif distSq <= meleeDistSq then
-                                    if bandit:isPrimaryEquipped(weapons.melee) then
-                                        if not maxRangeMelee then
-                                            maxRangeMelee = GetMeleeRangeCached(weapons.melee)
-                                            if maxRangeMelee then
-                                                maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
-                                                local meleeFixRange = maxRangeMelee + 0.1
-                                                maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
+                                    elseif distSq <= meleeDistSq then
+                                        if bandit:isPrimaryEquipped(weapons.melee) then
+                                            if not maxRangeMelee then
+                                                maxRangeMelee = GetMeleeRangeCached(weapons.melee)
+                                                if maxRangeMelee then
+                                                    maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
+                                                    local meleeFixRange = maxRangeMelee + 0.1
+                                                    maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
+                                                end
                                             end
+                                            if maxRangeMeleeWithFixSq and distSq <= maxRangeMeleeWithFixSq then
+                                                combat = true
+                                            end
+                                        else
+                                            switch = true
+                                            switchTo = weapons.melee
+                                            -- bandit:addLineChatElement("Melee" .. dist, 0.8, 0.8, 0.1)
                                         end
-                                        if maxRangeMeleeWithFixSq and distSq <= maxRangeMeleeWithFixSq then
-                                            combat = true
-                                        end
-                                    else
-                                        switch = true
-                                        switchTo = weapons.melee
-                                        -- bandit:addLineChatElement("Melee" .. dist, 0.8, 0.8, 0.1)
                                     end
                                 end
                             end

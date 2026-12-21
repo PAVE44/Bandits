@@ -47,6 +47,12 @@ end
 
 ZombieActions.GoTo.onWorking = function(zombie, task)
 
+    -- optional arrival radius: passes through an intermediate point instead of stopping on it
+    if task.reach then
+        local dx, dy = task.x - zombie:getX(), task.y - zombie:getY()
+        if dx * dx + dy * dy <= task.reach * task.reach then return true end
+    end
+
     return false
 end
 
