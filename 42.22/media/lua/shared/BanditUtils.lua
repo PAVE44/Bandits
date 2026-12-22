@@ -301,7 +301,9 @@ function BanditUtils.Hit(shooter, item, victim, damageSplit)
             BanditPlayer.WakeEveryone()
 
             local hitSound = "ZSHit" .. tostring(1 + ZombRand(3))
-            victim:playSound(hitSound)
+            local emitter = victim:getEmitter()
+            local id = emitter:playSound(hitSound)
+            emitter:setVolume(id, BanditUtils.FixVolume(1))
 
             PlayerDamageModel.BulletHit(shooter, item, victim)
             landed = true
@@ -779,6 +781,32 @@ function BanditUtils.DominantAngle(cx, cy, binSize)
     return maxBin
 end
 
+-- Extension point for mods defining additional npc-vs-npc enmities.
+-- A rule is function(brain1, brain2) -> boolean, called for both npc brains.
+-- Rules must be symmetric and cheap, they run for every npc pair evaluation.
+-- A threat is function(brain) -> boolean, true for every brain the rule can match.
+-- Non-hostile npcs scan only threats for enemies, so a rule needs its threat to take effect.
+BanditUtils.EnemyRules = BanditUtils.EnemyRules or {}
+BanditUtils.ThreatRules = BanditUtils.ThreatRules or {}
+
+function BanditUtils.AddEnemyRule(rule, threat)
+    assert(type(rule) == "function" and type(threat) == "function", "enemy rule requires a rule and a threat function")
+    table.insert(BanditUtils.EnemyRules, rule)
+    table.insert(BanditUtils.ThreatRules, threat)
+end
+
+-- zombies, hostile bandits and brains matched by enemy rules
+function BanditUtils.IsThreat(brain)
+    if not brain or brain.hostile then return true end
+    local threats = BanditUtils.ThreatRules
+    for i = 1, #threats do
+        if threats[i](brain) then
+            return true
+        end
+    end
+    return false
+end
+
 function BanditUtils.AreEnemies(brain1, brain2)
     if  not brain1 or -- zombie case
         not brain2 or -- zombie case
@@ -787,6 +815,14 @@ function BanditUtils.AreEnemies(brain1, brain2)
         (brain2.loyal and brain1.hostileP) then
             return true
     end
+
+    local rules = BanditUtils.EnemyRules
+    for i = 1, #rules do
+        if rules[i](brain1, brain2) then
+            return true
+        end
+    end
+
     return false
 end
 
@@ -1537,7 +1573,7 @@ BanditUtils.FixVolume = function(volume)
     if player then
         local playerNum = player:getPlayerNum()
         local zoom = 1 / getCore():getZoom(playerNum)
-        volumeZoom = BanditUtils.Lerp(zoom, 0.4, 4, 0.2, 1)
+        volumeZoom = BanditUtils.Lerp(zoom, 0.4, 4, 0.75, 1)
     end
 
     return volume * volumeMain * volumeZoom

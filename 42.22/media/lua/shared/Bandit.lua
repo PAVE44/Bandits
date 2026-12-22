@@ -1661,7 +1661,7 @@ end
 
 function Bandit.PickVoiceByGender(female)
     local maleOptions = {"1", "2", "3", "4"} -- , "14", "16", "18", "21"}
-    local femaleOptions = {"1", "2", "4"}
+    local femaleOptions = {"1", "2"}
 
     if female then
         return BanditUtils.Choice(femaleOptions)
@@ -1699,10 +1699,9 @@ function Bandit.Say(zombie, phrase, force)
         else
             -- if voice was not assigned on spawn then preserve backward compatibility
             if zombie:isFemale() then 
-                voice = 3
+                voice = 1 + math.abs(brain.id) % 2
             else
-                voice = 1 + math.abs(brain.id) % 5
-                if voice > 4 then voice = 1 end
+                voice = 1 + math.abs(brain.id) % 4
             end
         end
 
@@ -1730,7 +1729,7 @@ function Bandit.Say(zombie, phrase, force)
                     if not emitter:isPlaying(sound) then
                         local id = emitter:playSound(sound)
                         -- print ("played sound: " .. sound .. " with id: " .. tostring(id))
-                        -- emitter:setVolume(id, BanditUtils.FixVolume(1))
+                        emitter:setVolume(id, BanditUtils.FixVolume(1))
                     end
                     
                     --zombie:getEmitter():playVocals(sound)

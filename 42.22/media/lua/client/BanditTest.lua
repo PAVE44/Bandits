@@ -74,4 +74,4 @@ BanditTest.Check = function()
 
 end
 
-Events.OnGameStart.Add(BanditTest.Check)
+-- Events.OnGameStart.Add(BanditTest.Check)

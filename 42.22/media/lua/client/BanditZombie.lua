@@ -19,38 +19,24 @@ BanditZombie.CacheLightZCnt = 0
 BanditZombie.CacheLightB = BanditZombie.CacheLightB or {}
 BanditZombie.CacheLightBCnt = 0
 
--- Friendly entries have a non-hostile brain; threats include zombies and hostile bandits.
+-- Friendly entries have a non-hostile brain; threats include zombies, hostile bandits and enemy-rule threats.
 BanditZombie.CacheLightFriendly = {}
 BanditZombie.CacheLightHostile = {}
 BanditZombie.CacheLightThreat = {}
 
 -- localize frequently-used globals for speed
 local GetZombieID = BanditUtils.GetZombieID
+local IsThreat = BanditUtils.IsThreat
 local IsReanimated = BanditCompatibility.IsReanimatedForGrappleOnly
 local GetBrain = BanditBrain.Get
 local LastTieredZombieUpdatesState = nil
 
+-- brain flags change in place, so membership is reevaluated on every update
 local function updateHostilityCaches(id, light, friendly, hostile, threat)
     local brain = light.brain
-    if brain and not brain.hostile then
-        if friendly[id] ~= light then
-            friendly[id] = light
-            hostile[id] = nil
-            threat[id] = nil
-        end
-    elseif brain then
-        if hostile[id] ~= light then
-            friendly[id] = nil
-            hostile[id] = light
-            threat[id] = light
-        end
-    else
-        if threat[id] ~= light or hostile[id] then
-            friendly[id] = nil
-            hostile[id] = nil
-            threat[id] = light
-        end
-    end
+    friendly[id] = brain and not brain.hostile and light or nil
+    hostile[id] = brain and brain.hostile and light or nil
+    threat[id] = IsThreat(brain) and light or nil
 end
 
 for id, light in pairs(BanditZombie.CacheLight) do

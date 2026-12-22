@@ -190,6 +190,12 @@ function BanditMenu.ShowBrain (player, square, zombie)
     zombie:resetModelNextFrame()
     zombie:resetModel()
 
+    BREAK = {}
+    toggleBreakOnRead(BREAK, "here")
+
+    -- on the line where you want to stop
+    local _ = BREAK.here
+
 end
 
 function BanditMenu.SwitchProgram(player, bandit, program)

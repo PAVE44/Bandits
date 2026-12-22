@@ -400,6 +400,13 @@ local function ManageActionState(bandit)
         bandit:clearAggroList()
         bandit:setTarget(nil)
         return true
+    elseif asn == "vehiclecollision-bumped" then
+        -- Native collision checks can leave this flag set after contact ends.
+        if bandit:getStateEventDelayTimer() <= 0 then
+            bandit:setVehicleCollision(false)
+        end
+        Bandit.ClearTasks(bandit)
+        return false
     elseif ClearTaskActionStates[asn] then
         Bandit.ClearTasks(bandit)
         return false
