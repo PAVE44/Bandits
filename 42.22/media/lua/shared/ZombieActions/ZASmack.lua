@@ -181,7 +181,6 @@ local stuckItemLocations = {
             "Base.MetalBar",
             "Base.MetalPipe_Broken",
             "Base.MetalworkingChisel",
-            "Base.Nightstick",
             "Base.PipeWrench",
             "Base.SheetMetalSnips",
             "Base.SteelBar",
