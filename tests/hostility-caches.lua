@@ -1,13 +1,17 @@
 -- Run from the mod root with a standalone Lua interpreter.
-local flush, dead
+local maintain, dead
 Events = {
     OnZombieUpdate = {Add = function() end, Remove = function() end},
     OnZombieDead = {Add = function(fn) dead = fn end, Remove = function() end},
-    EveryOneMinute = {Add = function(fn) flush = fn end, Remove = function() end},
+    OnTick = {Add = function(fn) maintain = fn end, Remove = function() end},
+    EveryOneMinute = {Add = function() end, Remove = function() end},
 }
 isServer = function() return false end
 getTimestampMs = function() return 0 end
-BanditUtils = {GetZombieID = function(zombie) return zombie.id end}
+BanditUtils = {
+    GetZombieID = function(zombie) return zombie.id end,
+    IsThreat = function(brain) return not brain or brain.hostile end,
+}
 BanditCompatibility = {IsReanimatedForGrappleOnly = function(zombie) return zombie.reanimated end}
 BanditBrain = {Get = function(zombie) return zombie.brain end}
 BanditPermanent = {Check = function() end}
@@ -26,7 +30,7 @@ local function make(id, brain, isBandit)
         getY = function() return 0 end,
         getZ = function() return 0 end,
         getDirectionAngle = function() return 0 end,
-        getSquare = function() return nil end,
+        getSquare = function() return {getRoom = function() return nil end} end,
         isAlive = function(self) return self.alive end,
         getVariableBoolean = function(self, name)
             return (name == "Bandit" and self.bandit) or (name == "Zombie" and not self.bandit)
@@ -62,9 +66,11 @@ BanditZombie.Update(hostile)
 assert(not BanditZombie.CacheLightFriendly[2])
 
 zombies = {zombie, unknown}
-flush()
+maintain()
 assert(not BanditZombie.CacheLightFriendly[2])
 assert(BanditZombie.CacheLightThreat[3] and BanditZombie.CacheLightThreat[4])
+assert(BanditZombie.CacheLightBCnt == 1 and BanditZombie.CacheLightZCnt == 1
+    and BanditZombie.GetAllCnt() == 2, "Incremental removals must keep population counts current")
 
 -- Reloading the module must rebuild the split from the existing light cache.
 dofile("42.22\\media\\lua\\client\\BanditZombie.lua")

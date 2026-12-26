@@ -425,6 +425,7 @@ end
 
 function Bandit.Banditize(zombie, brain)
     BanditBrain.Update(zombie, brain)
+    BanditCompatibility.ResetZombieSoundSuppression(zombie)
     zombie:setNoTeeth(true)
     zombie:setVariable("Bandit", true)
     zombie:setVariable("Zombie", false)
@@ -452,6 +453,7 @@ function Bandit.Banditize(zombie, brain)
 end
 
 function Bandit.Zombify(bandit)
+    BanditCompatibility.ResetZombieSoundSuppression(bandit)
     bandit:setNoTeeth(false)
     bandit:setUseless(false)
     bandit:setVariable("Bandit", false)

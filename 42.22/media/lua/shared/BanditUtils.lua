@@ -923,8 +923,7 @@ function BanditUtils.GetClosestZombieLocation(character, config)
     local cx, cy, cz = character:getX(), character:getY(), character:getZ()
     local bestDistSq = math.huge
 
-    local zombieList = BanditZombie.CacheLightZ
-    for id, zombie in pairs(zombieList) do
+    for id, zombie in BanditZombie.IterateNearby(cx, cy, false) do
         local dx = cx - zombie.x
         local dy = cy - zombie.y
         local distSq = (dx * dx) + (dy * dy)
@@ -960,8 +959,7 @@ function BanditUtils.GetClosestBanditLocation(character, config)
     local cx, cy, cz = character:getX(), character:getY(), character:getZ()
     local bestDistSq = math.huge
 
-    local zombieList = BanditZombie.CacheLightB
-    for id, zombie in pairs(zombieList) do
+    for id, zombie in BanditZombie.IterateNearby(cx, cy, true) do
         local dx = cx - zombie.x
         local dy = cy - zombie.y
         local distSq = (dx * dx) + (dy * dy)
@@ -995,18 +993,17 @@ function BanditUtils.GetClosestEnemyBanditLocation(character, config)
 
     local cx, cy, cz = character:getX(), character:getY(), character:getZ()
     local bestDistSq = math.huge
+    local maxLevelDiff = config.levelDiff
 
-    local banditList = BanditZombie.CacheLightB
     if instanceof(character, "IsoZombie") then
         local brain = BanditBrain.Get(character)
-        for id, otherBandit in pairs(banditList) do
-            if BanditUtils.AreEnemies(brain, otherBandit.brain) then
-            -- if brain.clan ~= otherBandit.brain.clan and (brain.hostile or otherBandit.brain.hostile) then
+        for id, otherBandit in BanditZombie.IterateNearby(cx, cy, true) do
+            if (not maxLevelDiff or math.abs(otherBandit.z - cz) <= maxLevelDiff)
+                and BanditUtils.AreEnemies(brain, otherBandit.brain) then
                 local dx = cx - otherBandit.x
                 local dy = cy - otherBandit.y
                 local distSq = (dx * dx) + (dy * dy)
-                local levelDiff = math.abs(otherBandit.z - cz)
-                if distSq < bestDistSq and (not config.levelDiff or levelDiff <= config.levelDiff) then
+                if distSq < bestDistSq then
                     bestDistSq = distSq
                     result.x = otherBandit.x
                     result.y = otherBandit.y
@@ -1016,13 +1013,13 @@ function BanditUtils.GetClosestEnemyBanditLocation(character, config)
             end
         end
     elseif instanceof(character, "IsoPlayer") then
-        for id, otherBandit in pairs(banditList) do
-            if otherBandit.brain.hostile or otherBandit.brain.hostileP then
+        for id, otherBandit in BanditZombie.IterateNearby(cx, cy, true) do
+            if (not maxLevelDiff or math.abs(otherBandit.z - cz) <= maxLevelDiff)
+                and (otherBandit.brain.hostile or otherBandit.brain.hostileP) then
                 local dx = cx - otherBandit.x
                 local dy = cy - otherBandit.y
                 local distSq = (dx * dx) + (dy * dy)
-                local levelDiff = math.abs(otherBandit.z - cz)
-                if distSq < bestDistSq and (not config.levelDiff or levelDiff <= config.levelDiff) then
+                if distSq < bestDistSq then
                     bestDistSq = distSq
                     result.x = otherBandit.x
                     result.y = otherBandit.y

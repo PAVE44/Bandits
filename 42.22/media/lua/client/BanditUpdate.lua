@@ -1,5 +1,89 @@
 require "BanditZombie"
 
+local areEnemies = BanditUtils.AreEnemies
+local banditAddTask = Bandit.AddTask
+local banditApplyVisuals = Bandit.ApplyVisuals
+local banditBanditize = Bandit.Banditize
+local banditClearTasks = Bandit.ClearTasks
+local banditHasActionTask = Bandit.HasActionTask
+local banditHasExpertise = Bandit.HasExpertise
+local banditHasKey = Bandit.HasKey
+local banditHasMoveTask = Bandit.HasMoveTask
+local banditHasTaskType = Bandit.HasTaskType
+local banditIsAim = Bandit.IsAim
+local banditSay = Bandit.Say
+local banditSuppressZombieSounds = Bandit.SurpressZombieSounds
+local banditUpdateEndurance = Bandit.UpdateEndurance
+local banditUpdateInfection = Bandit.UpdateInfection
+local banditZombify = Bandit.Zombify
+local brainGet = BanditBrain.Get
+local brainHasActionTask = BanditBrain.HasActionTask
+local brainHasMoveTask = BanditBrain.HasMoveTask
+local brainHasTask = BanditBrain.HasTask
+local brainHasTaskType = BanditBrain.HasTaskType
+local brainHasTaskTypes = BanditBrain.HasTaskTypes
+local brainIsBareHands = BanditBrain.IsBareHands
+local brainIsOutOfAmmo = BanditBrain.IsOutOfAmmo
+local brainNeedResupplySlot = BanditBrain.NeedResupplySlot
+local compatibilityGetGameVersion = BanditCompatibility.GetGameVersion
+local compatibilityGetMaxRange = BanditCompatibility.GetMaxRange
+local compatibilityInstanceItem = BanditCompatibility.InstanceItem
+local compatibilityIsRagdoll = BanditCompatibility.IsRagdoll
+local compatibilityIsReanimated = BanditCompatibility.IsReanimatedForGrappleOnly
+local compatibilitySplash = BanditCompatibility.Splash
+local notifyDoorToggled = BanditNotifications.DoorToggled
+local getPlayers = BanditPlayer.GetPlayers
+local isGhost = BanditPlayer.IsGhost
+local weaponAim = BanditPrograms.Weapon.Aim
+local weaponRack = BanditPrograms.Weapon.Rack
+local weaponReload = BanditPrograms.Weapon.Reload
+local weaponResupply = BanditPrograms.Weapon.Resupply
+local weaponShoot = BanditPrograms.Weapon.Shoot
+local weaponSwitch = BanditPrograms.Weapon.Switch
+local distTo = BanditUtils.DistTo
+local getCharacterID = BanditUtils.GetCharacterID
+local getGameMode = BanditUtils.GetGameMode
+local getMoveTask = BanditUtils.GetMoveTask
+local getZombieID = BanditUtils.GetZombieID
+local modifyWeapon = BanditUtils.ModifyWeapon
+local climbFenceState = ClimbOverFenceState.instance
+local climbWindowState = ClimbThroughWindowState.instance
+local cardinalFromAngle = IsoDirections.cardinalFromAngle
+local getDoubleDoorIndex = IsoDoor.getDoubleDoorIndex
+local getGarageDoorIndex = IsoDoor.getGarageDoorIndex
+local toggleDoubleDoor = IsoDoor.toggleDoubleDoor
+local toggleGarageDoor = IsoDoor.toggleGarageDoor
+local newLightSource = IsoLightSource.new
+local triggerEvent = LuaEventManager.triggerEvent
+local lungeState = LungeState.instance
+local zombieIdleState = ZombieIdleState.instance
+local getBanditClusterData = GetBanditClusterData
+local zombRand = ZombRand
+local zombRandFloat = ZombRandFloat
+local cellGet = getCell
+local specificPlayer = getSpecificPlayer
+local timestampMs = getTimestampMs
+local isInstanceOf = instanceof
+local clientCheck = isClient
+local serverCheck = isServer
+local sendCommand = sendClientCommand
+local mathAbs = math.abs
+local mathAtan2 = math.atan2
+local mathCos = math.cos
+local mathDeg = math.deg
+local mathFloor = math.floor
+local mathMin = math.min
+local mathSin = math.sin
+local mathSqrt = math.sqrt
+local stringSub = string.sub
+local tableInsert = table.insert
+local tableRemove = table.remove
+local iterIpairs = ipairs
+local iterPairs = pairs
+local logPrint = print
+local toString = tostring
+local valueType = type
+
 local sum1 = 0
 local sum2 = 0
 local sum3 = 0
@@ -22,18 +106,18 @@ local InvalidWeaponRangeRetry = {
 }
 
 local function ReportInvalidWeaponRange(kind, weaponType, retryKey)
-    local key = retryKey or tostring(weaponType)
-    InvalidWeaponRangeRetry[kind][key] = getTimestampMs() + 10000
-    print("[BANDITS][WARN] Cannot determine " .. kind .. " range for weapon " .. tostring(weaponType))
+    local key = retryKey or toString(weaponType)
+    InvalidWeaponRangeRetry[kind][key] = timestampMs() + 10000
+    logPrint("[BANDITS][WARN] Cannot determine " .. kind .. " range for weapon " .. toString(weaponType))
 end
 
 local function CanRetryWeaponRange(kind, weaponType)
-    local retry = InvalidWeaponRangeRetry[kind][tostring(weaponType)]
-    return not retry or getTimestampMs() >= retry
+    local retry = InvalidWeaponRangeRetry[kind][toString(weaponType)]
+    return not retry or timestampMs() >= retry
 end
 
 local function IsValidWeaponRange(range)
-    return type(range) == "number" and range >= 0 and range < math.huge
+    return valueType(range) == "number" and range >= 0 and range < math.huge
 end
 
 local function GetAccuracyScopeTier(brain)
@@ -48,13 +132,13 @@ local function GetMeleeRangeCached(weaponType)
     local cached = WeaponRangeCache.melee[weaponType]
     if cached then return cached end
     if not CanRetryWeaponRange("melee", weaponType) then return nil end
-    if type(weaponType) ~= "string" or weaponType == "" then
+    if valueType(weaponType) ~= "string" or weaponType == "" then
         ReportInvalidWeaponRange("melee", weaponType)
         return nil
     end
 
-    local item = BanditCompatibility.InstanceItem(weaponType)
-    if not item or not instanceof(item, "HandWeapon") then
+    local item = compatibilityInstanceItem(weaponType)
+    if not item or not isInstanceOf(item, "HandWeapon") then
         ReportInvalidWeaponRange("melee", weaponType)
         return nil
     end
@@ -70,17 +154,17 @@ local function GetMeleeRangeCached(weaponType)
 end
 
 local function GetRangedRangeCached(weaponType, brain)
-    local key = tostring(weaponType) .. "|" .. GetAccuracyScopeTier(brain)
+    local key = toString(weaponType) .. "|" .. GetAccuracyScopeTier(brain)
     local cached = WeaponRangeCache.ranged[key]
     if cached then return cached end
     if not CanRetryWeaponRange("ranged", key) then return nil end
-    if type(weaponType) ~= "string" or weaponType == "" then
+    if valueType(weaponType) ~= "string" or weaponType == "" then
         ReportInvalidWeaponRange("ranged", weaponType, key)
         return nil
     end
 
-    local item = BanditCompatibility.InstanceItem(weaponType)
-    if not item or not instanceof(item, "HandWeapon") then
+    local item = compatibilityInstanceItem(weaponType)
+    if not item or not isInstanceOf(item, "HandWeapon") then
         ReportInvalidWeaponRange("ranged", weaponType, key)
         return nil
     end
@@ -89,8 +173,8 @@ local function GetRangedRangeCached(weaponType, brain)
         ReportInvalidWeaponRange("ranged", weaponType, key)
         return nil
     end
-    item = BanditUtils.ModifyWeapon(item, brain)
-    local range = BanditCompatibility.GetMaxRange(item)
+    item = modifyWeapon(item, brain)
+    local range = compatibilityGetMaxRange(item)
     if not IsValidWeaponRange(range) then
         ReportInvalidWeaponRange("ranged", weaponType, key)
         return nil
@@ -100,15 +184,14 @@ local function GetRangedRangeCached(weaponType, brain)
     return range
 end
 
-local function CalcSpottedScore(player, distSq)
+local function CalcSpottedScore(player, distSq, square)
     
 
-    local square = player:getSquare()
     if not square then return 0 end
 
     local spottedScore = square:getLightLevel(0)
 
-    if instanceof(player, "IsoPlayer") then
+    if isInstanceOf(player, "IsoPlayer") then
         if player:isRunning() then spottedScore = spottedScore + 0.05 end
         if player:isSprinting() then spottedScore = spottedScore + 0.08 end
         if player:isSneaking() then spottedScore = spottedScore - 0.1 end
@@ -124,10 +207,10 @@ local function CalcSpottedScore(player, distSq)
 end
 
 local function IsWindowClose(bandit)
-    local bx = math.floor(bandit:getX())
-    local by = math.floor(bandit:getY())
+    local bx = mathFloor(bandit:getX())
+    local by = mathFloor(bandit:getY())
     local bz = bandit:getZ()
-    local cell = getCell()
+    local cell = cellGet()
 
     for x=-1, 1 do
         for y=-1, 1 do
@@ -137,7 +220,7 @@ local function IsWindowClose(bandit)
                 for i = 0, objects:size() - 1 do
                     local object = objects:get(i)
                     if object then
-                        if instanceof(object, "IsoWindow") or instanceof(object, "IsoWindowFrame") or instanceof(object, "IsoThumpable") then
+                        if isInstanceOf(object, "IsoWindow") or isInstanceOf(object, "IsoWindowFrame") or isInstanceOf(object, "IsoThumpable") then
                             if object:canClimbThrough(bandit) then
                                 return true
                             end
@@ -154,23 +237,23 @@ local function IsShotClear (shooter, enemy)
 
     if true then return true end
 
-    local cell = getCell()
+    local cell = cellGet()
 
-    local x0 = math.floor(shooter:getX())
-    local y0 = math.floor(shooter:getY())
-    local x1 = math.floor(enemy:getX())
-    local y1 = math.floor(enemy:getY())
+    local x0 = mathFloor(shooter:getX())
+    local y0 = mathFloor(shooter:getY())
+    local x1 = mathFloor(enemy:getX())
+    local y1 = mathFloor(enemy:getY())
     local z = enemy:getZ()
 
-    local dx = math.abs(x1 - x0)
-    local dy = math.abs(y1 - y0)
+    local dx = mathAbs(x1 - x0)
+    local dy = mathAbs(y1 - y0)
     local sx = (x0 < x1) and 1 or -1
     local sy = (y0 < y1) and 1 or -1
     local err = dx - dy
 
     local cx, cy, cz = x0, y0, z
 
-    local brainShooter = BanditBrain.Get(shooter)
+    local brainShooter = brainGet(shooter)
 
     local i = 0
     while true do
@@ -180,26 +263,26 @@ local function IsShotClear (shooter, enemy)
         if cx == x1 and cy == y1 then
             for x = -2, 2 do
                 for y = -2, 2 do
-                    table.insert(list, {x = cx + x, y = cy + y, z=cz})
+                    tableInsert(list, {x = cx + x, y = cy + y, z=cz})
                 end
             end
         else
-            table.insert(list, {x=cx, y=cy, z=cz})
+            tableInsert(list, {x=cx, y=cy, z=cz})
         end
 
-        for _, c in pairs(list) do
+        for _, c in iterPairs(list) do
             local square = cell:getGridSquare(c.x, c.y, c.z)
             if i > 1 and square then
 
                 local chrs = square:getMovingObjects()
                 for i=0, chrs:size()-1 do
                     local chr = chrs:get(i)
-                    if instanceof(chr, "IsoPlayer") and not (brainShooter.hostile or brainShooter.hostileP) then
+                    if isInstanceOf(chr, "IsoPlayer") and not (brainShooter.hostile or brainShooter.hostileP) then
                         -- shooter:addLineChatElement("PLAYER IN LINE", 0.8, 0.8, 0.1)
                         return false
-                    elseif instanceof(chr, "IsoZombie") then
-                        local brainEnemy = BanditBrain.Get(chr)
-                        if not BanditUtils.AreEnemies(brainEnemy, brainShooter) then
+                    elseif isInstanceOf(chr, "IsoZombie") then
+                        local brainEnemy = brainGet(chr)
+                        if not areEnemies(brainEnemy, brainShooter) then
                         -- if brainEnemy and brainEnemy.clan and brainShooter.clan == brainEnemy.clan and (not brainShooter.hostile or brainEnemy.hostile) then
                             -- shooter:addLineChatElement("FRIENDLY IN LINE", 0.8, 0.8, 0.1)
                             return false
@@ -237,9 +320,9 @@ local function ManageTorch(bandit, brain)
     if not SandboxVars.Bandits.General_CarryTorches then return end
     if not brain.torch then return end
 
-    local zx, zy, zz = math.floor(bandit:getX()), math.floor(bandit:getY()), math.floor(bandit:getZ())
+    local zx, zy, zz = mathFloor(bandit:getX()), mathFloor(bandit:getY()), mathFloor(bandit:getZ())
     local vehicle = bandit:getVehicle()
-    local cell = getCell()
+    local cell = cellGet()
 
     if vehicle then return end
     
@@ -252,14 +335,14 @@ local function ManageTorch(bandit, brain)
     else
         local theta = bandit:getDirectionAngle() * 0.0174533
 
-        for _, ld in ipairs(TorchLightDefs) do
-            local lx = math.floor(zx + (ld.d * math.cos(theta)) + 0.5)
-            local ly = math.floor(zy + (ld.d * math.sin(theta)) + 0.5)
+        for _, ld in iterIpairs(TorchLightDefs) do
+            local lx = mathFloor(zx + (ld.d * mathCos(theta)) + 0.5)
+            local ly = mathFloor(zy + (ld.d * mathSin(theta)) + 0.5)
             local lz = zz
 
             local ls = cell:getLightSourceAt(lx, ly, lz)
             if not ls then
-                local ls = IsoLightSource.new(lx, ly, lz, ld.c.r, ld.c.g, ld.c.b, ld.r, 1)
+                local ls = newLightSource(lx, ly, lz, ld.c.r, ld.c.g, ld.c.b, ld.r, 1)
                 if ls then
                     cell:addLamppost(ls)
                     --print("Added light source at: " .. lx .. ", " .. ly .. ", " .. lz)
@@ -285,9 +368,9 @@ end
 -- updates bandit being on fire
 local function ManageOnFire(bandit)
     if bandit:isOnFire() then
-        if not Bandit.HasTaskType(bandit, "Die") then
-            Bandit.ClearTasks(bandit)
-            Bandit.AddTask(bandit, {action="Die", lock=true, anim="Die", fire=true, time=250})
+        if not banditHasTaskType(bandit, "Die") then
+            banditClearTasks(bandit)
+            banditAddTask(bandit, {action="Die", lock=true, anim="Die", fire=true, time=250})
         end
         return
     end
@@ -383,18 +466,18 @@ local ClearTaskActionStates = {
 }
 
 -- applies tweaks based on bandit action state
-local function ManageActionState(bandit)
+local function ManageActionState(bandit, modData)
     local asn = bandit:getActionStateName()
     
 
     -- Keep this branch allocation-free; it's called from OnZombieUpdate.
     if asn == "turnalerted" then
-        bandit:changeState(ZombieIdleState.instance())
+        bandit:changeState(zombieIdleState())
         bandit:clearAggroList()
         bandit:setTarget(nil)
         return true
     elseif asn =="thump" then
-        bandit:changeState(ZombieIdleState.instance())
+        bandit:changeState(zombieIdleState())
     elseif asn == "lunge" then
         bandit:setUseless(true)
         bandit:clearAggroList()
@@ -405,30 +488,31 @@ local function ManageActionState(bandit)
         if bandit:getStateEventDelayTimer() <= 0 then
             bandit:setVehicleCollision(false)
         end
-        Bandit.ClearTasks(bandit)
+        banditClearTasks(bandit)
         return false
     elseif ClearTaskActionStates[asn] then
-        Bandit.ClearTasks(bandit)
+        banditClearTasks(bandit)
         return false
     end
 
     -- Default behavior (for undefined states)
     bandit:setTarget(nil)
 
-    bandit:setUseless(BanditUtils.GetGameMode() ~= "Multiplayer" or Bandit.IsForceStationary(bandit))
+    local brain = modData.brain
+    bandit:setUseless(getGameMode() ~= "Multiplayer" or (brain and brain.stationary))
 
     return true
 end
 
 -- manages endurance regain tasks 
-local function ManageEndurance(bandit)
+local function ManageEndurance(bandit, modData)
 
     if not SandboxVars.Bandits.General_LimitedEndurance then
         return {}
     end
 
-    local brain = BanditBrain.Get(bandit)
-    if brain.endurance > 0 or Bandit.HasActionTask(bandit) then
+    local brain = modData.brain
+    if brain.endurance > 0 or brainHasActionTask(brain) then
         return {}
     end
 
@@ -445,7 +529,7 @@ local function ManageEndurance(bandit)
 end
 
 -- manages tasks related to bandit health
-local function ManageHealth(bandit)
+local function ManageHealth(bandit, modData)
     local tasks = {}
 
     if SandboxVars.Bandits.General_BleedOut then
@@ -455,13 +539,13 @@ local function ManageHealth(bandit)
             local zx, zy = bandit:getX(), bandit:getY()
 
             -- purely visual so random allowed
-            if ZombRand(16) == 0 then
-                local bx = zx - 0.5 + ZombRandFloat(0.1, 0.9)
-                local by = zy - 0.5 + ZombRandFloat(0.1, 0.9)
+            if zombRand(16) == 0 then
+                local bx = zx - 0.5 + zombRandFloat(0.1, 0.9)
+                local by = zy - 0.5 + zombRandFloat(0.1, 0.9)
                 
                 local chunk = bandit:getChunk()
                 if chunk then 
-                    chunk:addBloodSplat(bx, by, 0, ZombRand(20))
+                    chunk:addBloodSplat(bx, by, 0, zombRand(20))
                 end
 
             end
@@ -470,14 +554,14 @@ local function ManageHealth(bandit)
     end
 
     if SandboxVars.Bandits.General_Infection then
-        local brain = BanditBrain.Get(bandit)
+        local brain = modData.brain
         if brain.infection and brain.infection > 0 then
             -- print ("INFECTION: " .. brain.infection)
-            Bandit.UpdateInfection(bandit, 0.001)
+            banditUpdateInfection(bandit, 0.001)
             if brain.infection >= 100 then
-                Bandit.ClearTasks(bandit)
+                banditClearTasks(bandit)
                 local task = {action="Zombify", anim="Faint", lock=true, time=200}
-                table.insert(tasks, task)
+                tableInsert(tasks, task)
             end
         end
     end
@@ -511,7 +595,7 @@ local function RemoveWindowFromPathing (bandit, square)
     if recalc then
         square:RecalcProperties()
         square:RecalcAllWithNeighbours(true)
-        if BanditCompatibility.GetGameVersion() >= 42 then
+        if compatibilityGetGameVersion() >= 42 then
             square:setSquareChanged()
         end
     end
@@ -520,110 +604,41 @@ end
 
 
 -- manages collisions with doors, windows, fences and other objects
-local function ManageCollisions(bandit)
+local function ManageCollisions(bandit, modData)
     local tasks = {}
 
-    local task = Bandit.GetTask(bandit)
-    if not task then return {} end
-    if not (task.action == "Move" or task.action == "GoTo") then return {} end
-
-    local square = bandit:getCurrentSquare()
-    if not square then return {} end
-
-    local dir = bandit:getDirectionAngle()
-    local dirrad = bandit:getDirectionAngleRadians()
-    local isodir = IsoDirections.cardinalFromAngle(dirrad)
-
-    
-
-    --[[
-    local fenceSquare = square
-    local fenceFlag = IsoFlagType.HoppableW
-    if isodir == IsoDirections.N or isodir == IsoDirections.S then
-        fenceFlag = IsoFlagType.HoppableN
+    local brain = modData.brain
+    local task
+    if brain and #brain.tasks > 0 then
+        task = brain.tasks[1]
     end
-    if isodir == IsoDirections.E or isodir == IsoDirections.S then
-        fenceSquare = square:getAdjacentSquare(isodir)
-    end
-    if fenceSquare and fenceSquare:has(fenceFlag) then
-        --[[
-        local x = bandit:getX() + math.cos(dirrad) * 0.1
-        local y = bandit:getY() + math.sin(dirrad) * 0.1
-        bandit:setX(x)
-        bandit:setY(y)
-        bandit:setNextX(x)
-        bandit:setNextY(y)
-        if bandit:isFacingLocation(fenceSquare:getX() +0.5, fenceSquare:getY()+0.5, 0.5) then
-            bandit:changeState(ClimbOverFenceState.instance())
-            bandit:setBumpType("ClimbFenceEnd")
-        else
-            bandit:faceLocation(fenceSquare:getX() +0.5, fenceSquare:getY()+0.5)
-        end
-        return tasks
-    end]]
-
-    --bandit:addLineChatElement("X: " .. bandit:getX() .. ", Y: " .. bandit:getY() .. ", Z: " .. bandit:getZ(), 0.8, 0.8, 0.1)
-    -- bandit:addLineChatElement("Facing direction: " .. bandit:getDirectionAngle(), 0.8, 0.8, 0.1)
+    if not task then return tasks end
+    if not (task.action == "Move" or task.action == "GoTo") then return tasks end
 
     local collided = bandit:isCollidedWithDoor() or bandit:isCollidedThisFrame() or bandit:isCollided()
-    
-    --[[
-    if not collided then
-        local edgeDistance
-        if isodir == IsoDirections.W then
-            edgeDistance = bandit:getX() - square:getX()
-        elseif isodir == IsoDirections.E then
-            edgeDistance = square:getX() + 1 - bandit:getX()
-        elseif isodir == IsoDirections.N then
-            edgeDistance = bandit:getY() - square:getY()
-        else
-            edgeDistance = square:getY() + 1 - bandit:getY()
-        end
+    if not collided then return tasks end
 
-        if edgeDistance <= bandit:getFeelersize() then
-            local adjacent = square:getAdjacentSquare(isodir)
-            local door = adjacent and square:getDoorTo(adjacent)
-            collided = door and not door:IsOpen()
-        end
-    end
-    ]]
-    if not collided then return {} end
-    
-    --bandit:addLineChatElement("collided ", 0.8, 0.8, 0.1)
+    local square = bandit:getCurrentSquare()
+    if not square then return tasks end
 
     -- west and north objects are ont the same square, east is x+1, south is y+1
 
-    local bx = math.floor(bandit:getX())
-    local by = math.floor(bandit:getY())
+    local bx = mathFloor(bandit:getX())
+    local by = mathFloor(bandit:getY())
     local bz = bandit:getZ()
-    local cell = getCell()
+    local cell = cellGet()
 
-    --[[
-    local sqs = {
-        {x = 0, y = 0},
-        {x = -1, y = 0},
-        {x = 0, y = -1},
-        {x = 1, y = 0},
-        {x = 0, y = 1}
-    }
-    ]]
     local fd = bandit:getForwardDirection()
     fd:setLength(1)
-    local sqs = {
-        {x = 0, y = 0},
-        {x = math.floor(fd:getX() + 0.5), y = math.floor(fd:getY() + 0.5)}
-    }
-   
-    -- print ("Checking collision at: " .. sx .. ", " .. sy .. ", " .. bz)
+    local dx = mathFloor(fd:getX() + 0.5)
+    local dy = mathFloor(fd:getY() + 0.5)
+    local weapons = brain.weapons
     
-    for _, offset in pairs(sqs) do
-        local sx = bx + offset.x
-        local sy = by + offset.y
+    for offset = 0, 1 do
+        local sx = bx + offset * dx
+        local sy = by + offset * dy
         local square = cell:getGridSquare(sx, sy, bz)
         if square then
-
-            local brain = BanditBrain.Get(bandit)
-            local weapons = brain.weapons
 
             local objects = square:getObjects()
             for i = 0, objects:size() - 1 do
@@ -634,12 +649,8 @@ local function ManageCollisions(bandit)
                     if properties then
 
 
-                        local lowFence = properties:get("FenceTypeLow")
-                        local hoppable = object:isHoppable()
-
-
                         -- WINDOW COLLISIONS
-                        if instanceof(object, "IsoWindow") then
+                        if isInstanceOf(object, "IsoWindow") then
                                 
                             if bandit:isFacingObject(object, 0.5) then
                                 
@@ -668,17 +679,17 @@ local function ManageCollisions(bandit)
                                             end
                                         end
 
-                                        if SandboxVars.Bandits.General_RemoveBarricade and Bandit.HasExpertise(bandit, Bandit.Expertise.Breaker) then
+                                        if SandboxVars.Bandits.General_RemoveBarricade and banditHasExpertise(bandit, Bandit.Expertise.Breaker) then
                                             if barricade:isMetal() or barricade:isMetalBar() then
                                                 if not bandit:isPrimaryEquipped("Bandits.PropaneTorch") then
-                                                    if not BanditBrain.HasActionTask(brain) then
-                                                        local stasks = BanditPrograms.Weapon.Switch(bandit, "Bandits.PropaneTorch")
-                                                        for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                                    if not brainHasActionTask(brain) then
+                                                        local stasks = weaponSwitch(bandit, "Bandits.PropaneTorch")
+                                                        for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                                                     end
                                                 end
-                                                if not BanditBrain.HasTaskType(brain, "UnbarricadeMetal") then
+                                                if not brainHasTaskType(brain, "UnbarricadeMetal") then
                                                     local task = {action="UnbarricadeMetal", anim="BlowtorchHigh", time=500, fx=fx, fy=fy, x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ(), idx=object:getObjectIndex()}
-                                                    table.insert(tasks, task)
+                                                    tableInsert(tasks, task)
                                                 end
                                                 return tasks
                                             else
@@ -688,32 +699,28 @@ local function ManageCollisions(bandit)
                                                     anim = "RemoveBarricadeCrowbarHigh"
                                                 end
                                                 if not bandit:isPrimaryEquipped("Base.Crowbar") then
-                                                    if not BanditBrain.HasActionTask(brain) then
-                                                        if not BanditBrain.HasActionTask(brain) then
-                                                            local stasks = BanditPrograms.Weapon.Switch(bandit, "Base.Crowbar")
-                                                            for _, t in pairs(stasks) do table.insert(tasks, t) end
-                                                        end
+                                                    if not brainHasActionTask(brain) then
+                                                        local stasks = weaponSwitch(bandit, "Base.Crowbar")
+                                                        for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                                                     end
                                                 end
-                                                if not BanditBrain.HasTaskType(brain, "Unbarricade") then
+                                                if not brainHasTaskType(brain, "Unbarricade") then
                                                     local task = {action="Unbarricade", anim=anim, time=300, fx=fx, fy=fy, x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ(), idx=object:getObjectIndex()}
-                                                    table.insert(tasks, task)
+                                                    tableInsert(tasks, task)
                                                 end
                                                 return tasks
                                             end
                                         else
                                             if not bandit:isPrimaryEquipped(weapons.melee) then
-                                                if not BanditBrain.HasActionTask(brain) then
-                                                    if not BanditBrain.HasActionTask(brain) then
-                                                        local stasks = BanditPrograms.Weapon.Switch(bandit, weapons.melee)
-                                                        for _, t in pairs(stasks) do table.insert(tasks, t) end
-                                                    end
+                                                if not brainHasActionTask(brain) then
+                                                    local stasks = weaponSwitch(bandit, weapons.melee)
+                                                    for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                                                 end
                                             end
-                                            if not BanditBrain.HasTaskType(brain, "Destroy") then
-                                                Bandit.ClearTasks(bandit)
+                                            if not brainHasTaskType(brain, "Destroy") then
+                                                banditClearTasks(bandit)
                                                 local task = {action="Destroy", anim="FrontKick", x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ(), idx=object:getObjectIndex()}
-                                                table.insert(tasks, task)
+                                                tableInsert(tasks, task)
                                             end
                                             return tasks
                                         end
@@ -721,20 +728,20 @@ local function ManageCollisions(bandit)
                                         RemoveWindowFromPathing(bandit, square)
                                     end
 
-                                elseif not object:IsOpen() and not object:isSmashed() and not BanditBrain.HasTaskType(brain, "SmashWindow") then
+                                elseif not object:IsOpen() and not object:isSmashed() and not brainHasTaskType(brain, "SmashWindow") then
                                     if SandboxVars.Bandits.General_SmashWindow and (brain.hostile or brain.demolish) then
                                         local task = {action="SmashWindow", anim="WindowSmash", x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ()}
-                                        table.insert(tasks, task)
+                                        tableInsert(tasks, task)
                                         return tasks
-                                    elseif not object:isPermaLocked() and not BanditBrain.HasTaskType(brain, "OpenWindow") then
+                                    elseif not object:isPermaLocked() and not brainHasTaskType(brain, "OpenWindow") then
                                         local task = {action="OpenWindow", anim="WindowOpen", x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ()}
-                                        table.insert(tasks, task)
+                                        tableInsert(tasks, task)
                                         return tasks
                                     end
 
                                 elseif object:canClimbThrough(bandit) then
-                                    ClimbThroughWindowState.instance():setParams(bandit, object)
-                                    bandit:changeState(ClimbThroughWindowState.instance())
+                                    climbWindowState():setParams(bandit, object)
+                                    bandit:changeState(climbWindowState())
                                     bandit:setBumpType("ClimbWindow")
                                     --[[local task = {action="ClimbFence", anim="ClimbWindow", lock=true}
                                     table.insert(tasks, task)]]
@@ -744,7 +751,9 @@ local function ManageCollisions(bandit)
                         end
 
                         -- DOOR COLLISIONS
-                        if instanceof(object, "IsoDoor") or (instanceof(object, 'IsoThumpable') and object:isDoor() == true) then
+                        local isDoor = isInstanceOf(object, "IsoDoor")
+                        local isThumpable = not isDoor and isInstanceOf(object, "IsoThumpable")
+                        if isDoor or (isThumpable and object:isDoor() == true) then
                             if bandit:isFacingObject(object, 0.5) then
 
                                 if object:isBarricaded() then
@@ -771,90 +780,109 @@ local function ManageCollisions(bandit)
                                     end
                                     local sameSide = barricade:getSquare():getX() == bandit:getSquare():getX() and barricade:getSquare():getY() == bandit:getSquare():getY()
 
-                                    if SandboxVars.Bandits.General_RemoveBarricade and Bandit.HasExpertise(bandit, Bandit.Expertise.Breaker) and sameSide then
+                                    if SandboxVars.Bandits.General_RemoveBarricade and banditHasExpertise(bandit, Bandit.Expertise.Breaker) and sameSide then
                                         anim = "RemoveBarricadeCrowbarMid"
                                         local planks = barricade:getNumPlanks()
                                         if planks == 2 or planks == 4 then
                                             anim = "RemoveBarricadeCrowbarHigh"
                                         end
                                         if not bandit:isPrimaryEquipped("Base.Crowbar") then
-                                            if not BanditBrain.HasActionTask(brain) then
-                                                local stasks = BanditPrograms.Weapon.Switch(bandit, "Base.Crowbar")
-                                                for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                            if not brainHasActionTask(brain) then
+                                                local stasks = weaponSwitch(bandit, "Base.Crowbar")
+                                                for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                                             end
                                         end
-                                        Bandit.Say(bandit, "BREACH")
-                                        if not BanditBrain.HasTaskType(brain, "Unbarricade") then
+                                        banditSay(bandit, "BREACH")
+                                        if not brainHasTaskType(brain, "Unbarricade") then
                                             local task = {action="Unbarricade", anim=anim, time=300, fx=fx, fy=fy, x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ(), idx=object:getObjectIndex()}
-                                            table.insert(tasks, task)
+                                            tableInsert(tasks, task)
                                         end
                                         return tasks
                                     else
                                         if not bandit:isPrimaryEquipped(weapons.melee) then
-                                            if not BanditBrain.HasActionTask(brain) then
-                                                local stasks = BanditPrograms.Weapon.Switch(bandit, weapons.melee)
-                                                for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                            if not brainHasActionTask(brain) then
+                                                local stasks = weaponSwitch(bandit, weapons.melee)
+                                                for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                                             end
                                         end
-                                        Bandit.Say(bandit, "BREACH")
-                                        if not BanditBrain.HasTaskType(brain, "Destroy") then
-                                            Bandit.ClearTasks(bandit)
+                                        banditSay(bandit, "BREACH")
+                                        if not brainHasTaskType(brain, "Destroy") then
+                                            banditClearTasks(bandit)
                                             local task = {action="Destroy", anim="FrontKick", x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ(), idx=object:getObjectIndex()}
-                                            table.insert(tasks, task)
+                                            tableInsert(tasks, task)
                                         end
                                         return tasks
                                     end
 
                                 elseif not object:IsOpen() then
                                     
-                                    local hasKey = Bandit.HasKey(bandit, object)
-                                    if IsoDoor.getDoubleDoorIndex(object) > -1 then
+                                    local doubleDoorIndex = getDoubleDoorIndex(object)
+                                    local garageDoorIndex = -1
+                                    if doubleDoorIndex < 0 then
+                                        garageDoorIndex = getGarageDoorIndex(object)
+                                    end
+                                    local blocked, lockedByKey
+                                    local hasKey = false
+                                    if doubleDoorIndex > -1 then
+                                        blocked = object:isLocked() or object:isLockedByKey() or object:isObstructed()
+                                        if blocked then hasKey = banditHasKey(bandit, object) end
+                                    elseif garageDoorIndex > -1 then
+                                        -- Garage keys also select the normal-door branch.
+                                        hasKey = banditHasKey(bandit, object)
+                                    else
+                                        lockedByKey = object:isLockedByKey()
+                                        blocked = ((object:isLocked() or lockedByKey) and not object:isHoppable()
+                                            and (not bandit:getCurrentSquare():getRoom() or properties:has("forceLocked")))
+                                            or object:isObstructed()
+                                        if blocked or lockedByKey then hasKey = banditHasKey(bandit, object) end
+                                    end
+                                    if doubleDoorIndex > -1 then
 
-                                        if not hasKey and (object:isLocked() or object:isLockedByKey() or object:isObstructed()) then
+                                        if not hasKey and blocked then
                                             if bandit:isPrimaryEquipped(weapons.melee) then
-                                                if not BanditBrain.HasTaskType(brain, "Destroy") then
-                                                    Bandit.ClearTasks(bandit)
+                                                if not brainHasTaskType(brain, "Destroy") then
+                                                    banditClearTasks(bandit)
                                                     local task = {action="Destroy", anim="FrontKick", x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ(), idx=object:getObjectIndex()}
-                                                    table.insert(tasks, task)
+                                                    tableInsert(tasks, task)
                                                 end
                                                 return tasks
                                             else
-                                                if not BanditBrain.HasActionTask(brain) then
-                                                    local stasks = BanditPrograms.Weapon.Switch(bandit, weapons.melee)
-                                                    for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                                if not brainHasActionTask(brain) then
+                                                    local stasks = weaponSwitch(bandit, weapons.melee)
+                                                    for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                                                     return tasks
                                                 end
                                             end
                                         else
-                                            IsoDoor.toggleDoubleDoor(object, true)
-                                            BanditNotifications.DoorToggled(bandit, object, true)
+                                            toggleDoubleDoor(object, true)
+                                            notifyDoorToggled(bandit, object, true)
                                             local doorSound = properties:has("DoorSound") and properties:get("DoorSound") or "WoodDoor"
                                             doorSound = doorSound .. "Open"
                                             bandit:playSound(doorSound)
                                         end
 
-                                    elseif not hasKey and IsoDoor.getGarageDoorIndex(object) > -1 then
+                                    elseif not hasKey and garageDoorIndex > -1 then
                                     
                                         local exterior = bandit:getCurrentSquare():has(IsoFlagType.exterior)
                                         if brain.hostile and (object:isLocked() or object:isLockedByKey() or object:getModData().CustomLock or object:isObstructed()) then
                                             if bandit:isPrimaryEquipped(weapons.melee) then
-                                                Bandit.Say(bandit, "BREACH")
-                                                if not BanditBrain.HasTaskType(brain, "Destroy") then
-                                                    Bandit.ClearTasks(bandit)
+                                                banditSay(bandit, "BREACH")
+                                                if not brainHasTaskType(brain, "Destroy") then
+                                                    banditClearTasks(bandit)
                                                     local task = {action="Destroy", anim="FrontKick", x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ(), idx=object:getObjectIndex()}
-                                                    table.insert(tasks, task)
+                                                    tableInsert(tasks, task)
                                                 end
                                                 return tasks
                                             else
-                                                if not BanditBrain.HasActionTask(brain) then
-                                                    local stasks = BanditPrograms.Weapon.Switch(bandit, weapons.melee)
-                                                    for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                                if not brainHasActionTask(brain) then
+                                                    local stasks = weaponSwitch(bandit, weapons.melee)
+                                                    for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                                                     return tasks
                                                 end
                                             end
                                         else
-                                            IsoDoor.toggleGarageDoor(object, true)
-                                            BanditNotifications.DoorToggled(bandit, object, true)
+                                            toggleGarageDoor(object, true)
+                                            notifyDoorToggled(bandit, object, true)
                                             local doorSound = properties:has("DoorSound") and properties:get("DoorSound") or "WoodDoor"
                                             doorSound = doorSound .. "Open"
                                             bandit:playSound(doorSound)
@@ -862,24 +890,25 @@ local function ManageCollisions(bandit)
                                     else
 
                                         -- door locks are complicated... 
-                                        if not hasKey and ((not hoppable and (object:isLocked() or object:isLockedByKey()) and (not bandit:getCurrentSquare():getRoom() or object:getProperties():has("forceLocked"))) or object:isObstructed()) then
+                                        if not hasKey and blocked then
                                             if bandit:isPrimaryEquipped(weapons.melee) then
-                                                Bandit.Say(bandit, "BREACH")
-                                                if not BanditBrain.HasTaskType(brain, "Unbarricade") and not BanditBrain.HasTaskType(brain, "Destroy") then
-                                                    Bandit.ClearTasks(bandit)
+                                                banditSay(bandit, "BREACH")
+                                                if not brainHasTaskType(brain, "Unbarricade") and not brainHasTaskType(brain, "Destroy") then
+                                                    banditClearTasks(bandit)
                                                     local task = {action="Destroy", anim="FrontKick", x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ(), idx=object:getObjectIndex()}
-                                                    table.insert(tasks, task)
+                                                    tableInsert(tasks, task)
                                                 end
                                                 return tasks
                                             else
-                                                if not BanditBrain.HasActionTask(brain) then
-                                                    local stasks = BanditPrograms.Weapon.Switch(bandit, weapons.melee)
-                                                    for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                                if not brainHasActionTask(brain) then
+                                                    local stasks = weaponSwitch(bandit, weapons.melee)
+                                                    for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                                                     return tasks
                                                 end
                                             end
                                         else
-                                            if hasKey and object:isLockedByKey() then
+                                            if garageDoorIndex > -1 then lockedByKey = object:isLockedByKey() end
+                                            if hasKey and lockedByKey then
                                                 object:setLockedByKey(false)
                                                 local unlockSound = properties:has("DoorSound") and properties:get("DoorSound") .. "Unlock" or "UnlockDoor"
                                                 bandit:playSound(unlockSound)
@@ -893,13 +922,11 @@ local function ManageCollisions(bandit)
                                             square:RecalcAllWithNeighbours(true)
                                             square:setSquareChanged()
                                             object:syncIsoObject(false, 1, nil, nil)
-                                            lowFence = false
-                                            hoppable = false
-                                            LuaEventManager.triggerEvent("OnContainerUpdate")
-                                            if BanditCompatibility.GetGameVersion() >= 42 then
+                                            triggerEvent("OnContainerUpdate")
+                                            if compatibilityGetGameVersion() >= 42 then
                                                 object:invalidateRenderChunkLevel(FBORenderChunk.DIRTY_OBJECT_MODIFY)
                                             end
-                                            BanditNotifications.DoorToggled(bandit, object, true)
+                                            notifyDoorToggled(bandit, object, true)
 
                                             local doorSound = properties:has("DoorSound") and properties:get("DoorSound") or "WoodDoor"
                                             doorSound = doorSound .. "Open"
@@ -914,10 +941,10 @@ local function ManageCollisions(bandit)
                         end
 
                         -- LOW FENCE COLLISION
-                        
-                        if lowFence and hoppable then
+                        local lowFence = properties:get("FenceTypeLow")
+                        if lowFence and object:isHoppable() then
                             if bandit:isFacingObject(object, 0.5) then
-                                bandit:changeState(ClimbOverFenceState.instance())
+                                bandit:changeState(climbFenceState())
                                 bandit:setBumpType("ClimbFenceEnd")
                                 
 
@@ -931,8 +958,7 @@ local function ManageCollisions(bandit)
 
                         -- TALL FENCE COLLISION
                         local tallFence = properties:get("FenceTypeHigh")
-                        local tallHoppable = object:isTallHoppable()
-                        if tallFence or tallHoppable then
+                        if tallFence or object:isTallHoppable() then
                             bandit:setCollidable(false)
                             if bandit:isFacingObject(object, 0.5) then
                                 bandit:setBumpType("ClimbFenceTall")
@@ -943,17 +969,17 @@ local function ManageCollisions(bandit)
                         end
 
                         -- THUMPABLE COLLISIONS
-                        if SandboxVars.Bandits.General_DestroyThumpable and instanceof(object, "IsoThumpable") and not properties:get("FenceTypeLow") and brain.hostile then
+                        if SandboxVars.Bandits.General_DestroyThumpable and isThumpable and not lowFence and brain.hostile then
                             local isWallTo = bandit:getSquare():isSomethingTo(object:getSquare())
                             if not isWallTo then
                                 if bandit:isPrimaryEquipped(weapons.melee) then
-                                    Bandit.ClearTasks(bandit)
+                                    banditClearTasks(bandit)
                                     local task = {action="Destroy", anim="FrontKick", x=object:getSquare():getX(), y=object:getSquare():getY(), z=object:getSquare():getZ(), soundEnd=object:getThumpSound()}
-                                    table.insert(tasks, task)
+                                    tableInsert(tasks, task)
                                 else
-                                    if not BanditBrain.HasActionTask(brain) then
-                                        local stasks = BanditPrograms.Weapon.Switch(bandit, weapons.melee)
-                                        for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                    if not brainHasActionTask(brain) then
+                                        local stasks = weaponSwitch(bandit, weapons.melee)
+                                        for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                                         return tasks
                                     end
                                 end
@@ -968,17 +994,23 @@ local function ManageCollisions(bandit)
     return tasks
 end
 
-local function CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendliesBwd)
-    for _, friendly in pairs(BanditZombie.CacheLightFriendly) do
+local function CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendliesBwd, combat, enemies, enemiesBwd)
+    if (combat and friendliesBwd >= enemiesBwd) or (not combat and friendlies >= enemies - 1) then
+        return friendlies, friendliesBwd
+    end
+    for _, friendly in iterPairs(BanditZombie.CacheLightFriendly) do
         if friendly.brain and not friendly.brain.hostile then
             local dx = zx - friendly.x
             local dy = zy - friendly.y
-            if math.abs(dx) + math.abs(dy) < maxDistAllowed then
+            if mathAbs(dx) + mathAbs(dy) < maxDistAllowed then
                 local distSq = dx * dx + dy * dy
                 if distSq < 27.04 then
                     friendlies = friendlies + 1
                     if distSq < 5.76 then
                         friendliesBwd = friendliesBwd + 1
+                    end
+                    if (combat and friendliesBwd >= enemiesBwd) or (not combat and friendlies >= enemies - 1) then
+                        break
                     end
                 end
             end
@@ -988,10 +1020,11 @@ local function CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendl
 end
 
 -- manages melee and weapon combat
-local function ManageCombat(bandit)
+local function ManageCombat(bandit, modData)
 
     if bandit:isCrawling() then return {} end 
-    if Bandit.IsSleeping(bandit) then return {} end
+    local currentBrain = modData.brain
+    if currentBrain and currentBrain.sleeping then return {} end
     -- if bandit:getActionStateName() == "bumped" then return {} end
 
     local tasks = {}
@@ -999,16 +1032,14 @@ local function ManageCombat(bandit)
     local banditSquare = bandit:getSquare()
     if not banditSquare then return {} end
 
-    local brain = BanditBrain.Get(bandit)
+    local brain = modData.brain
     local weapons = brain.weapons
-    local isOutOfAmmo = BanditBrain.IsOutOfAmmo(brain)
-    local isNeedPrimary = BanditBrain.NeedResupplySlot(brain, "primary")
-    local isNeedSecondary = BanditBrain.NeedResupplySlot(brain, "secondary")
-    local isBareHands = BanditBrain.IsBareHands(brain)
+    local isOutOfAmmo = brainIsOutOfAmmo(brain)
     local isOutside = banditSquare:isOutside()
 
     local bestDistSq = 1600
     local enemyCharacter, switchTo
+    local resupplyEnabled = false
     local healing, reload, resupply = false, false, false
     local combat, switch, firing, stomp, shove, escape = false, false, false, false, false, false
     local maxRangeMelee, maxRangePistol, maxRangeRifle
@@ -1019,7 +1050,7 @@ local function ManageCombat(bandit)
     local sx, sy = 0, 0
 
     -- THIS GOVERNS LOW-PRIORITY TASKS
-    if not BanditBrain.HasActionTask(brain) then
+    if not brainHasActionTask(brain) then
         
         -- HEALING FLAG
         local health = bandit:getHealth()    
@@ -1051,7 +1082,9 @@ local function ManageCombat(bandit)
         end
 
         -- RESUPPLY FLAG
-        if (brain.hostile or brain.hostileP) and (isBareHands or isNeedPrimary or isNeedSecondary) then
+        if resupplyEnabled and (brain.hostile or brain.hostileP)
+            and (brainIsBareHands(brain) or brainNeedResupplySlot(brain, "primary")
+                or brainNeedResupplySlot(brain, "secondary")) then
             resupply = true
         end
     end
@@ -1070,24 +1103,24 @@ local function ManageCombat(bandit)
 
     -- COMBAT AGAIST PLAYERS 
     if brain.hostile or brain.hostileP then
-        local playerList = BanditPlayer.GetPlayers()
+        local playerList = getPlayers()
 
         for i=0, playerList:size()-1 do
             local potentialEnemy = playerList:get(i)
-            if potentialEnemy and potentialEnemy:isAlive() and bandit:CanSee(potentialEnemy) and not potentialEnemy:isBehind(bandit) and (instanceof(potentialEnemy, "IsoPlayer") and not BanditPlayer.IsGhost(potentialEnemy)) then
+            if potentialEnemy and potentialEnemy:isAlive() and bandit:CanSee(potentialEnemy) and not potentialEnemy:isBehind(bandit) and (isInstanceOf(potentialEnemy, "IsoPlayer") and not isGhost(potentialEnemy)) then
                 local px, py, pz = potentialEnemy:getX(), potentialEnemy:getY(), potentialEnemy:getZ()
                 local potentialEnemySquare = potentialEnemy:getSquare()
                 if potentialEnemySquare then
                     local dx = zx - px
                     local dy = zy - py
                     local distSq = (dx * dx) + (dy * dy)
-                    if distSq < bestDistSq and math.abs(zz - pz) < 2.5 then
-                        local spottedScore = CalcSpottedScore(potentialEnemy, distSq)
+                    if distSq < bestDistSq and mathAbs(zz - pz) < 2.5 then
+                        local spottedScore = CalcSpottedScore(potentialEnemy, distSq, potentialEnemySquare)
                         if not banditSquare:isSomethingTo(potentialEnemySquare) and spottedScore > 0.49 then
                             bestDistSq, enemyCharacter = distSq, potentialEnemy
 
                             -- record last known position 
-                            brain.lastPost = {x=px, y=py, z=pz, id=BanditUtils.GetCharacterID(enemyCharacter), d=enemyCharacter:getDirectionAngle()}
+                            brain.lastPost = {x=px, y=py, z=pz, id=getCharacterID(enemyCharacter), d=enemyCharacter:getDirectionAngle()}
 
                             --reset action flags, only one can be true
                             combat, switch, firing, shove, escape = false, false, false, false, false
@@ -1141,7 +1174,7 @@ local function ManageCombat(bandit)
                                                 firing = true
                                             end
                                         elseif not reload then
-                                            Bandit.Say(bandit, "SPOTTED")
+                                            banditSay(bandit, "SPOTTED")
                                             switch = true
                                             switchTo = weapons.primary.name
                                         end
@@ -1161,7 +1194,7 @@ local function ManageCombat(bandit)
                                                 firing = true
                                             end
                                         elseif not reload then
-                                            Bandit.Say(bandit, "SPOTTED")
+                                            banditSay(bandit, "SPOTTED")
                                             switch = true
                                             switchTo = weapons.secondary.name
                                         end
@@ -1181,14 +1214,14 @@ local function ManageCombat(bandit)
         potentialEnemyList = BanditZombie.CacheLightThreat
     end
     local maxDistAllowed = brain.weaponsHold and 2 or 57
-    for id, potentialEnemy in pairs(potentialEnemyList) do
+    for id, potentialEnemy in iterPairs(potentialEnemyList) do
 
         -- quick manhattan check for performance boost
         -- if BanditUtils.DistToManhattan(potentialEnemy.x, potentialEnemy.y, zx, zy) < 36 then
-        local distManhattan = math.abs(potentialEnemy.x - zx) + math.abs(potentialEnemy.y - zy)
+        local distManhattan = mathAbs(potentialEnemy.x - zx) + mathAbs(potentialEnemy.y - zy)
         if distManhattan < maxDistAllowed then
 
-            if BanditUtils.AreEnemies(potentialEnemy.brain, brain) then
+            if areEnemies(potentialEnemy.brain, brain) then
             -- if not potentialEnemy.brain or (brain.clan ~= potentialEnemy.brain.clan and (brain.hostile or potentialEnemy.brain.hostile)) then
      
                 -- load real instance here
@@ -1204,8 +1237,7 @@ local function ManageCombat(bandit)
                     --- if true then
                         local pesq = potentialEnemy:getSquare()
                         if pesq and not banditSquare:isSomethingTo(pesq) then
-                            local pz = potentialEnemy:getZ()
-                            local spottedScore = CalcSpottedScore(potentialEnemy, distSq)
+                            local spottedScore = CalcSpottedScore(potentialEnemy, distSq, pesq)
                             if spottedScore > 0.49 then
                                 if distSq < escapeDistSq and not potentialEnemy:isProne() then
                                     enemies = enemies + 1
@@ -1219,7 +1251,7 @@ local function ManageCombat(bandit)
                                     --reset action flags, only one can be true
                                     combat, switch, firing, shove, stomp, escape = false, false, false, false, false, false
                                     
-                                    if distSq <= 1 and math.abs(zz - pz) < 0.8 then
+                                    if distSq <= 1 and mathAbs(zz - potentialEnemy:getZ()) < 0.8 then
                                         if enemyCharacter:isProne() then
                                             stomp = true
                                         else
@@ -1241,7 +1273,7 @@ local function ManageCombat(bandit)
                                                         firing = true
                                                     end
                                                 elseif not reload then
-                                                    Bandit.Say(bandit, "SPOTTED")
+                                                    banditSay(bandit, "SPOTTED")
                                                     switch = true
                                                     switchTo = weapons.primary.name
                                                     -- bandit:addLineChatElement("Primary" .. dist, 0.8, 0.8, 0.1)
@@ -1262,7 +1294,7 @@ local function ManageCombat(bandit)
                                                         firing = true
                                                     end
                                                 elseif not reload then
-                                                    Bandit.Say(bandit, "SPOTTED")
+                                                    banditSay(bandit, "SPOTTED")
                                                     switch = true
                                                     switchTo = weapons.secondary.name
                                                     -- bandit:addLineChatElement("Secondary" .. dist, 0.8, 0.8, 0.1)
@@ -1305,9 +1337,9 @@ local function ManageCombat(bandit)
         end
     end
     if potentialEnemyList == BanditZombie.CacheLightThreat and (combat or enemies >= 2) then
-        friendlies, friendliesBwd = CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendliesBwd)
+        friendlies, friendliesBwd = CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendliesBwd, combat, enemies, enemiesBwd)
     end
-    if BanditUtils.GetGameMode() == "Multiplayer" and IsWindowClose(bandit) then
+    if getGameMode() == "Multiplayer" and IsWindowClose(bandit) then
         if bandit:getPrimaryHandItem() then
             bandit:setPrimaryHandItem(nil)
         end
@@ -1318,64 +1350,64 @@ local function ManageCombat(bandit)
     end
     
     if shove then
-        if not BanditBrain.HasTaskType(brain, "Push") then
-            Bandit.ClearTasks(bandit)
+        if not brainHasTaskType(brain, "Push") then
+            banditClearTasks(bandit)
             local veh = enemyCharacter:getVehicle()
-            if veh then Bandit.Say(bandit, "CAR") end
+            if veh then banditSay(bandit, "CAR") end
 
             if bandit:isFacingObject(enemyCharacter, 0.1) then
-                local eid = BanditUtils.GetCharacterID(enemyCharacter)
+                local eid = getCharacterID(enemyCharacter)
                 local task = {action="Push", anim="Shove", sound="AttackShove", endurance=-0.05, eid=eid, x=enemyCharacter:getX(), y=enemyCharacter:getY(), z=enemyCharacter:getZ()}
-                table.insert(tasks, task)
+                tableInsert(tasks, task)
             else
                 bandit:faceThisObject(enemyCharacter)
             end
         end
 
     elseif stomp then
-        if not BanditBrain.HasTaskTypes(brain, {"Smack"}) then 
-            Bandit.ClearTasks(bandit)
+        if not brainHasTaskTypes(brain, {"Smack"}) then
+            banditClearTasks(bandit)
 
-            local eid = BanditUtils.GetCharacterID(enemyCharacter)
+            local eid = getCharacterID(enemyCharacter)
             local task = {action="Smack", endurance=-0.03, shm=false, weapon=weapons.melee, eid=eid, x=enemyCharacter:getX(), y=enemyCharacter:getY(), z=enemyCharacter:getZ()}
-            table.insert(tasks, task)
+            tableInsert(tasks, task)
         end
 
     elseif switch then
-        if not BanditBrain.HasActionTask(brain) then
-            Bandit.ClearTasks(bandit)
-            local stasks = BanditPrograms.Weapon.Switch(bandit, switchTo)
-            for _, t in pairs(stasks) do table.insert(tasks, t) end
+        if not brainHasActionTask(brain) then
+            banditClearTasks(bandit)
+            local stasks = weaponSwitch(bandit, switchTo)
+            for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
         end
 
     elseif combat then
-        if not BanditBrain.HasTaskTypes(brain, {"Smack", "Push", "Equip", "Unequip"}) then 
-            Bandit.ClearTasks(bandit)
+        if not brainHasTaskTypes(brain, {"Smack", "Push", "Equip", "Unequip"}) then
+            banditClearTasks(bandit)
             local veh = enemyCharacter:getVehicle()
-            if veh then Bandit.Say(bandit, "CAR") end
+            if veh then banditSay(bandit, "CAR") end
 
             if bandit:isFacingObject(enemyCharacter, 0.5) then
                 local shouldHitMoving = false
                 if enemiesBwd >= friendliesBwd + 1 then
                     shouldHitMoving = true
                 end
-                local eid = BanditUtils.GetCharacterID(enemyCharacter)
+                local eid = getCharacterID(enemyCharacter)
                 local task = {action="Smack", endurance=-0.03, shm=shouldHitMoving, weapon=weapons.melee, eid=eid, x=enemyCharacter:getX(), y=enemyCharacter:getY(), z=enemyCharacter:getZ()}
-                table.insert(tasks, task)
+                tableInsert(tasks, task)
             else
                 bandit:faceThisObject(enemyCharacter)
             end
 
         
-        elseif instanceof(enemyCharacter, "IsoPlayer") and not Bandit.HasActionTask(bandit) then
+        elseif isInstanceOf(enemyCharacter, "IsoPlayer") and not banditHasActionTask(bandit) then
             local task = {action="Time", anim="Smoke", time=250}
-            table.insert(tasks, task)
-            Bandit.Say(bandit, "DEATH")
+            tableInsert(tasks, task)
+            banditSay(bandit, "DEATH")
         end
 
     elseif enemies >= friendlies + 2 then
         -- fixme: i need to refactror this
-        if not BanditBrain.HasMoveTask(brain) then
+        if not brainHasMoveTask(brain) then
 
             local sx, sy = 0, 0
             local closestDistSq = math.huge
@@ -1387,37 +1419,34 @@ local function ManageCombat(bandit)
             -- 1. BUILD DISTANCE-WEIGHTED REPULSION
             -- =====================================
 
-            for id, enemyLight in pairs(potentialEnemyList) do
+            for id, enemyLight in iterPairs(potentialEnemyList) do
+                local dx = zx - enemyLight.x
+                local dy = zy - enemyLight.y
+                local distSq = dx*dx + dy*dy
 
-                if BanditUtils.AreEnemies(enemyLight.brain, brain) then
+                if distSq > 0.01 and distSq < escapeDistSq
+                    and areEnemies(enemyLight.brain, brain) then
 
-                    local dx = zx - enemyLight.x
-                    local dy = zy - enemyLight.y
-                    local distSq = dx*dx + dy*dy
+                    threatCount = threatCount + 1
 
-                    if distSq > 0.01 and distSq < escapeDistSq then
-
-                        threatCount = threatCount + 1
-
-                        -- track closest enemy (for fallback)
-                        if distSq < closestDistSq then
-                            closestDistSq = distSq
-                            closestDX = dx
-                            closestDY = dy
-                        end
-
-                        local dist = math.sqrt(distSq)
-
-                        -- normalize
-                        dx = dx / dist
-                        dy = dy / dist
-
-                        -- weight: closer enemies dominate strongly
-                        local weight = 1 / distSq
-
-                        sx = sx + dx * weight
-                        sy = sy + dy * weight
+                    -- track closest enemy (for fallback)
+                    if distSq < closestDistSq then
+                        closestDistSq = distSq
+                        closestDX = dx
+                        closestDY = dy
                     end
+
+                    local dist = mathSqrt(distSq)
+
+                    -- normalize
+                    dx = dx / dist
+                    dy = dy / dist
+
+                    -- weight: closer enemies dominate strongly
+                    local weight = 1 / distSq
+
+                    sx = sx + dx * weight
+                    sy = sy + dy * weight
                 end
             end
 
@@ -1438,19 +1467,19 @@ local function ManageCombat(bandit)
             -- 3. NORMALIZE SAFELY
             -- =====================================
 
-            local mag = math.sqrt(sx*sx + sy*sy)
+            local mag = mathSqrt(sx*sx + sy*sy)
 
             if mag < 0.001 then
                 -- fallback: run opposite closest enemy
                 if closestDistSq < math.huge then
-                    local dist = math.sqrt(closestDistSq)
+                    local dist = mathSqrt(closestDistSq)
                     sx = closestDX / dist
                     sy = closestDY / dist
                 else
                     -- absolute fallback (should never happen)
-                    local angle = ZombRandFloat(0, math.pi * 2)
-                    sx = math.cos(angle)
-                    sy = math.sin(angle)
+                    local angle = zombRandFloat(0, math.pi * 2)
+                    sx = mathCos(angle)
+                    sy = mathSin(angle)
                 end
             else
                 sx = sx / mag
@@ -1465,7 +1494,7 @@ local function ManageCombat(bandit)
                 sx = sx * 0.7 + brain.escapeX * 0.3
                 sy = sy * 0.7 + brain.escapeY * 0.3
 
-                local smag = math.sqrt(sx*sx + sy*sy)
+                local smag = mathSqrt(sx*sx + sy*sy)
                 if smag > 0 then
                     sx = sx / smag
                     sy = sy / smag
@@ -1480,7 +1509,7 @@ local function ManageCombat(bandit)
             -- =====================================
 
             local baseDist = 6
-            local scale = math.min(threatCount, 5) * 1.5
+            local scale = mathMin(threatCount, 5) * 1.5
             local runDist = baseDist + scale
 
             local nbx = zx + sx * runDist
@@ -1491,9 +1520,9 @@ local function ManageCombat(bandit)
             -- 6. ISSUE MOVE TASK
             -- =====================================
 
-            Bandit.ClearTasks(bandit)
+            banditClearTasks(bandit)
 
-            local task = BanditUtils.GetMoveTask(
+            local task = getMoveTask(
                 0.01,
                 nbx,
                 nby,
@@ -1506,57 +1535,57 @@ local function ManageCombat(bandit)
             task.time = 140 + threatCount * 30
             task.backwards = false
 
-            table.insert(tasks, task)
+            tableInsert(tasks, task)
         end
 
-    elseif BanditCompatibility.GetGameVersion() >= 42 and enemiesBwd >= 2 then
-        if not Bandit.HasMoveTask(bandit) and not Bandit.HasTaskType(bandit, "Shove") and not Bandit.HasTaskType(bandit, "Hit") then
-            Bandit.ClearTasks(bandit)
+    elseif compatibilityGetGameVersion() >= 42 and enemiesBwd >= 2 then
+        if not banditHasMoveTask(bandit) and not banditHasTaskType(bandit, "Shove") and not banditHasTaskType(bandit, "Hit") then
+            banditClearTasks(bandit)
             -- bandit:addLineChatElement("Slow", 0.8, 0.8, 0.1)
-            local mrad = math.atan2(sy, sx)
-            local mdeg = math.deg(mrad)
+            local mrad = mathAtan2(sy, sx)
+            local mdeg = mathDeg(mrad)
             local l = 1
-            local nbx = zx + (l * math.cos(mrad))
-            local nby = zy + (l * math.sin(mrad))
+            local nbx = zx + (l * mathCos(mrad))
+            local nby = zy + (l * mathSin(mrad))
             local nbz = zz
-            local task = BanditUtils.GetMoveTask(0.01, nbx, nby, nbz, "WalkBwdAim", l, false)
+            local task = getMoveTask(0.01, nbx, nby, nbz, "WalkBwdAim", l, false)
             task.backwards = true
             task.lock = false
-            table.insert(tasks, task)
+            tableInsert(tasks, task)
 
         end
 
     elseif healing then
-        if not BanditBrain.HasTaskType(brain, "Bandage") then
+        if not brainHasTaskType(brain, "Bandage") then
             local task = {action="Bandage"}
-            table.insert(tasks, task)
+            tableInsert(tasks, task)
         end
 
     elseif firing then
-        if not BanditBrain.HasTaskTypes(brain, {"Shoot", "Turn", "Aim", "Rack", "Equip", "Unequip", "Load", "Unload"}) then 
-            Bandit.ClearTasks(bandit)
+        if not brainHasTaskTypes(brain, {"Shoot", "Turn", "Aim", "Rack", "Equip", "Unequip", "Load", "Unload"}) then
+            banditClearTasks(bandit)
             if enemyCharacter:isAlive() then
                 
                 local veh = enemyCharacter:getVehicle()
-                if veh then Bandit.Say(bandit, "CAR") end
+                if veh then banditSay(bandit, "CAR") end
 
                 if bandit:isFacingObject(enemyCharacter, 0.1) then
-                    for _, slot in pairs({"primary", "secondary"}) do
+                    for _, slot in iterPairs({"primary", "secondary"}) do
                         
                         if weapons[slot].name then
 
                             if weapons[slot].bulletsLeft > 0 then
                                 if not weapons[slot].racked then
-                                        local stasks = BanditPrograms.Weapon.Rack(bandit, slot)
-                                        for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                        local stasks = weaponRack(bandit, slot)
+                                        for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
 
-                                elseif not Bandit.IsAim(bandit) then
-                                    local stasks = BanditPrograms.Weapon.Aim(bandit, enemyCharacter, slot)
-                                    for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                elseif not banditIsAim(bandit) then
+                                    local stasks = weaponAim(bandit, enemyCharacter, slot)
+                                    for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
 
                                 elseif weapons[slot].bulletsLeft > 0 then
-                                    local stasks = BanditPrograms.Weapon.Shoot(bandit, enemyCharacter, slot)
-                                    for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                    local stasks = weaponShoot(bandit, enemyCharacter, slot)
+                                    for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
 
                                 end
 
@@ -1565,10 +1594,10 @@ local function ManageCombat(bandit)
                             elseif (weapons[slot].type == "mag"  and weapons[slot].magCount > 0) or
                                 (weapons[slot].type == "nomag" and weapons[slot].ammoCount > 0) then
 
-                                Bandit.Say(bandit, "RELOADING")
+                                banditSay(bandit, "RELOADING")
 
-                                local stasks = BanditPrograms.Weapon.Reload(bandit, slot)
-                                for _, t in pairs(stasks) do table.insert(tasks, t) end
+                                local stasks = weaponReload(bandit, slot)
+                                for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
 
                                 break
                             end
@@ -1579,28 +1608,28 @@ local function ManageCombat(bandit)
                     bandit:faceThisObject(enemyCharacter)
                 end
 
-            elseif instanceof(enemyCharacter, "IsoPlayer") then
+            elseif isInstanceOf(enemyCharacter, "IsoPlayer") then
                 local task = {action="Time", anim="Smoke", time=250}
-                table.insert(tasks, task)
-                Bandit.Say(bandit, "DEATH")
+                tableInsert(tasks, task)
+                banditSay(bandit, "DEATH")
             end
 
         end
     elseif reload then
-        if not BanditBrain.HasActionTask(brain) then
-            for _, slot in pairs({"primary", "secondary"}) do
+        if not brainHasActionTask(brain) then
+            for _, slot in iterPairs({"primary", "secondary"}) do
                 if weapons[slot].name and bandit:isPrimaryEquipped(weapons[slot].name) then
-                    Bandit.ClearTasks(bandit)
-                    Bandit.Say(bandit, "RELOADING")
-                    local stasks = BanditPrograms.Weapon.Reload(bandit, slot)
-                    for _, t in pairs(stasks) do table.insert(tasks, t) end
+                    banditClearTasks(bandit)
+                    banditSay(bandit, "RELOADING")
+                    local stasks = weaponReload(bandit, slot)
+                    for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
                 end
             end
         end
-    elseif false and resupply then
-        if not BanditBrain.HasTask(brain) then
-            local stasks = BanditPrograms.Weapon.Resupply(bandit)
-            for _, t in pairs(stasks) do table.insert(tasks, t) end
+    elseif resupplyEnabled and resupply then
+        if not brainHasTask(brain) then
+            local stasks = weaponResupply(bandit)
+            for _, t in iterPairs(stasks) do tableInsert(tasks, t) end
         end
     end
 
@@ -1608,13 +1637,13 @@ local function ManageCombat(bandit)
 end
 
 -- manages multiplayer social distance hack
-local function ManageSocialDistance(bandit)
+local function ManageSocialDistance(bandit, modData)
     local bx, by, bz = bandit:getX(), bandit:getY(), bandit:getZ()
-    local brain = BanditBrain.Get(bandit)
+    local brain = modData.brain
     
     if brain.hostile or brain.hostileP then return end
 
-    local playerList = BanditPlayer.GetPlayers()
+    local playerList = getPlayers()
 
     -- Iterate through players
     for i = 0, playerList:size() - 1 do
@@ -1642,9 +1671,11 @@ end
 local biteTab = {}
 
 -- manages zombie behavior towards bandits
-local function UpdateZombies(zombie)
+local function UpdateZombies(zombie, modData)
 
-    local player = getSpecificPlayer(0)
+    if zombie:getVariableBoolean("Bandit") then return end
+
+    local player = specificPlayer(0)
     if not player then return end
 
     local target = zombie:getTarget()
@@ -1654,47 +1685,45 @@ local function UpdateZombies(zombie)
         zombie:setVariable("NoLungeAttack", false) -- Re-enable lunge for zombies targeting players
     end
 
-    if zombie:getVariableBoolean("Bandit") then return end
-
     local asn = zombie:getActionStateName()
-    local zid = zombie:getModData().zid
+    local zid = modData.zid
     if zid and biteTab[zid] and (zombie:getBumpType() == "Bite" or zombie:getBumpType() == "BiteLow") and asn == "bumped" then
         local tick = biteTab[zid].tick
         if tick == 14 then
             local bandit = biteTab[zid].bandit
-            local dist = BanditUtils.DistTo(zombie:getX(), zombie:getY(), bandit:getX(), bandit:getY())
+            local dist = distTo(zombie:getX(), zombie:getY(), bandit:getX(), bandit:getY())
             if dist < 0.8 then 
-                if ZombRand(4) == 1 then
+                if zombRand(4) == 1 then
                     zombie:playSound("ZombieBite")
                 else
                     zombie:playSound("ZombieScratch")
                 end
 
-                local teeth = BanditCompatibility.InstanceItem("Base.RollingPin")
-                BanditCompatibility.Splash(bandit, teeth, zombie)
+                local teeth = compatibilityInstanceItem("Base.RollingPin")
+                compatibilitySplash(bandit, teeth, zombie)
                 bandit:setHitFromBehind(zombie:isBehind(bandit))
         
-                if instanceof(bandit, "IsoZombie") then
+                if isInstanceOf(bandit, "IsoZombie") then
                     -- bandit:setHitAngle(zombie:getForwardDirection())
                     bandit:setPlayerAttackPosition(bandit:testDotSide(zombie))
                 end
         
-                if not bandit:isOnKillDone() and not Bandit.HasTaskType(bandit, "Die") then
-                    Bandit.ClearTasks(bandit)
+                if not bandit:isOnKillDone() and not banditHasTaskType(bandit, "Die") then
+                    banditClearTasks(bandit)
                     -- bandit:setBumpDone(true)
                     bandit:Hit(teeth, zombie, 1.01, false, 1, false)
-                    Bandit.Say(bandit, "DRAGDOWN", true)
-                    Bandit.UpdateInfection(bandit, 0.001)
+                    banditSay(bandit, "DRAGDOWN", true)
+                    banditUpdateInfection(bandit, 0.001)
 
                     local h = bandit:getHealth()
-                    local id = BanditUtils.GetCharacterID(bandit)
+                    local id = getCharacterID(bandit)
                     local args = {id=id, h=h}
-                    sendClientCommand(getSpecificPlayer(0), 'Sync', 'Health', args)
+                    sendCommand(specificPlayer(0), 'Sync', 'Health', args)
                 end
             end
         elseif tick >= 16 then
             biteTab[zid] = nil
-            zombie:getModData().zid = nil
+            modData.zid = nil
             return
         end
         biteTab[zid].tick = tick + 1
@@ -1702,7 +1731,7 @@ local function UpdateZombies(zombie)
     end
 
 
-    local stuckTime = zombie:getModData().stuckTime or 0
+    local stuckTime = modData.stuckTime or 0
 
     --[[
     if ans == "turnalerted" then
@@ -1725,7 +1754,7 @@ local function UpdateZombies(zombie)
     if zombie:isProne() then return end
 
     -- Recycle brain and handle useless state
-    BanditBrain.Remove(zombie)
+    modData.brain = nil
     if zombie:isUseless() then
         zombie:setUseless(false)
     end
@@ -1740,7 +1769,7 @@ local function UpdateZombies(zombie)
 
     -- Handle zombie target and teeth state
     local target = zombie:getTarget()
-    if target and instanceof(target, "IsoZombie") then
+    if target and isInstanceOf(target, "IsoZombie") then
         zombie:setVariable("ZombieBiteDone", true)
         zombie:setNoTeeth(true)
     else
@@ -1765,19 +1794,18 @@ local function UpdateZombies(zombie)
 
     local px, py, pz = player:getX(), player:getY(), player:getZ()
     local distPlayer2 = ((px - zx) * (px - zx)) + ((py - zy) * (py - zy))
-    if distPlayer2 < 4 and math.abs(pz - zz) < 0.3 then
+    if distPlayer2 < 4 and mathAbs(pz - zz) < 0.3 then
         return
     end
 
-    local banditList = BanditZombie.CacheLightB
     local dist2max = math.huge
     local banditCached = nil
-    for _, bandit in pairs(banditList) do
-        local dz = math.abs(bandit.z - zz)
+    for _, bandit in BanditZombie.IterateNearby(zx, zy, true, 20) do
+        local dz = mathAbs(bandit.z - zz)
         if dz < 0.31 then
             local dx = bandit.x - zx
             local dy = bandit.y - zy
-            local distManhattan = math.abs(dx) + math.abs(dy)
+            local distManhattan = mathAbs(dx) + mathAbs(dy)
 
             -- broad-phase gate for the later Euclidean radius check (dist2max < 400)
             if distManhattan <= 28 then
@@ -1850,7 +1878,7 @@ local function UpdateZombies(zombie)
 
                 -- end
             -- end
-            if dist2max < 0.64 and math.abs(zz - banditCached.z) < 0.3 then
+            if dist2max < 0.64 and mathAbs(zz - banditCached.z) < 0.3 then
                 
                 local zombieSquare = zombie:getSquare()
                 local banditSquare = bandit:getSquare()
@@ -1862,9 +1890,9 @@ local function UpdateZombies(zombie)
                         if zombie:isFacingObject(bandit, 0.3) then
                             -- Optimized close-range attack logic
                             local attackingZombiesNumber = 0
-                            for id, attackingZombie in pairs(BanditZombie.CacheLightZ) do
+                            for id, attackingZombie in BanditZombie.IterateNearby(banditCached.x, banditCached.y, false, 0.6) do
                                 -- local distManhattan = BanditUtils.DistToManhattan(attackingZombie.x, attackingZombie.y, enemy.x, enemy.y)
-                                if math.abs(attackingZombie.x - banditCached.x) + math.abs(attackingZombie.y - banditCached.y) < 1 then
+                                if mathAbs(attackingZombie.x - banditCached.x) + mathAbs(attackingZombie.y - banditCached.y) < 1 then
                                     -- local dist = BanditUtils.DistTo(attackingZombie.x, attackingZombie.y, enemy.x, enemy.y)
                                     local distSq = ((attackingZombie.x - banditCached.x) * (attackingZombie.x - banditCached.x)) + ((attackingZombie.y - banditCached.y) * (attackingZombie.y - banditCached.y))
                                     if distSq < 0.36 then
@@ -1877,14 +1905,14 @@ local function UpdateZombies(zombie)
                             -- If more than 2 zombies attacking, initiate death task
                             if attackingZombiesNumber > 2 then
                                 if bandit:getActionStateName() == "onground" then
-                                    Bandit.Say(bandit, "DRAGDOWN", true)
+                                    banditSay(bandit, "DRAGDOWN", true)
                                     zombie:die()
                                 else
-                                    if not Bandit.HasTaskType(bandit, "Die") then
-                                        Bandit.ClearTasks(bandit)
+                                    if not banditHasTaskType(bandit, "Die") then
+                                        banditClearTasks(bandit)
                                         
                                         local task = {action="Die", lock=true, anim="Die", time=300}
-                                        Bandit.AddTask(bandit, task)
+                                        banditAddTask(bandit, task)
                                     end
                                 end
                                 return
@@ -1899,7 +1927,7 @@ local function UpdateZombies(zombie)
                                 else
                                     zombie:setBumpType("Bite")
                                 end
-                                local zid = BanditUtils.GetCharacterID(zombie)
+                                local zid = getCharacterID(zombie)
                                 zombie:getModData().zid = zid 
                                 biteTab[zid] = {bandit=bandit, tick=0}
                                 -- zombie:addLineChatElement("BITE", 0.8, 0.8, 0.1)
@@ -1915,7 +1943,7 @@ local function UpdateZombies(zombie)
 end
 
 
-local function ProcessTask(bandit, task)
+local function ProcessTask(bandit, task, modData)
 
     if not task.action then return end
     if not task.state then task.state = "NEW" end
@@ -1926,22 +1954,22 @@ local function ProcessTask(bandit, task)
         -- print ("new: " .. bandit:getActionStateName() .. " " .. bandit:getBumpType() .. " " .. bandit:getVariableString("BanditWalkType"))
         if not task.time then task.time = 1000 end
         
-        if task.action ~= "Shoot" and task.action ~= "Aim" and task.action ~= "Rack"  and task.action ~= "Load" and task.action ~= "Bandage" then
-            Bandit.SetAim(bandit, false)
-        end
-
-        if task.action ~= "Move" and task.action ~= "GoTo" then
-            if Bandit.IsMoving(bandit) then
-                Bandit.SetMoving(bandit, false)
+        local brain = modData.brain
+        if brain then
+            if task.action ~= "Shoot" and task.action ~= "Aim" and task.action ~= "Rack"  and task.action ~= "Load" and task.action ~= "Bandage" then
+                brain.aim = false
+            end
+            if task.action ~= "Move" and task.action ~= "GoTo" and brain.moving then
+                brain.moving = false
             end
         end
 
         if task.sound then
-            local player = getSpecificPlayer(0)
+            local player = specificPlayer(0)
             if player then
                 local play = true
                 if task.soundDistMax then
-                    local dist = BanditUtils.DistTo(bandit:getX(), bandit:getY(), player:getX(), player:getY())
+                    local dist = distTo(bandit:getX(), bandit:getY(), player:getX(), player:getY())
                     if dist > task.soundDistMax then
                         play = false
                     end
@@ -1980,7 +2008,8 @@ local function ProcessTask(bandit, task)
             if ZombieActions[task.action].onComplete then
                 task.state = "COMPLETED"
             else
-                Bandit.RemoveTask(bandit)
+                local brain = modData.brain
+                if brain then tableRemove(brain.tasks, 1) end
             end
             
         end
@@ -1995,76 +2024,64 @@ local function ProcessTask(bandit, task)
         end
         
         if task.endurance then
-            Bandit.UpdateEndurance(bandit, task.endurance)
+            banditUpdateEndurance(bandit, task.endurance)
         end
 
         local done = ZombieActions[task.action].onComplete(bandit, task)
 
         if done then 
-            Bandit.RemoveTask(bandit)
+            local brain = modData.brain
+            if brain then tableRemove(brain.tasks, 1) end
             -- bandit:setBumpDone(true)
             -- bandit:setBumpType("")
         end
     end
 end
 
-local function GenerateTask(bandit)
-    local tasks = {}
-    
+local function GenerateTask(bandit, modData)
     -- MANAGE BANDIT ENDURANCE LOSS
     -- local ts = getTimestampMs()
-    local enduranceTasks = ManageEndurance(bandit)
+    local tasks = ManageEndurance(bandit, modData)
     -- local elapsed = getTimestampMs() - ts
     -- if elapsed > 1 then
     --     print ("ManageEndurance: " .. elapsed)
     -- end
-    if #enduranceTasks > 0 then
-        for _, t in pairs(enduranceTasks) do table.insert(tasks, t) end
-    end
     
     -- MANAGE BLEEDING AND HEALING
     if #tasks == 0 then
         -- local ts = getTimestampMs()
-        local healingTasks = ManageHealth(bandit)
+        tasks = ManageHealth(bandit, modData)
         -- local elapsed = getTimestampMs() - ts
         -- if elapsed > 1 then
         --    print ("ManageHealth: " .. elapsed)
         --end
         
-        if #healingTasks > 0 then
-            for _, t in pairs(healingTasks) do table.insert(tasks, t) end
-        end
     end
 
     -- MANAGE MELEE / SHOOTING TASKS
     if #tasks == 0  then
         -- local ts = getTimestampMs()
-        local combatTasks = ManageCombat(bandit)
+        tasks = ManageCombat(bandit, modData)
         -- local elapsed = getTimestampMs() - ts
         -- if elapsed > 1 then
         --     print ("ManageCombat: " .. elapsed)
         -- end
-        if #combatTasks > 0 then
-            for _, t in pairs(combatTasks) do table.insert(tasks, t) end
-        end
     end
 
     -- MANAGE COLLISION TASKS
     if #tasks == 0 then
         -- local ts = getTimestampMs()
-        local colissionTasks = ManageCollisions(bandit)
+        tasks = ManageCollisions(bandit, modData)
         -- local elapsed = getTimestampMs() - ts
         -- if elapsed > 1 then
         --     print ("ManageCollisions: " .. elapsed)
         -- end
-        if #colissionTasks > 0 then
-            for _, t in pairs(colissionTasks) do table.insert(tasks, t) end
-        end
     end
     
     -- CUSTOM PROGRAM 
-    if #tasks == 0 and not Bandit.HasTask(bandit) then
-        local program = Bandit.GetProgram(bandit)
+    local brain = modData.brain
+    if #tasks == 0 and brain and not brainHasTask(brain) then
+        local program = brain.program
         if program and program.name and program.stage  then
             -- local ts = getTimestampMs()
             local res = ZombiePrograms[program.name][program.stage](bandit)
@@ -2073,22 +2090,30 @@ local function GenerateTask(bandit)
             --     print ("CustomProgram: " .. program.name .. " " .. program.stage .. " ".. elapsed)
             -- end
             if res.status and res.next then
-                Bandit.SetProgramStage(bandit, res.next)
-                for _, task in pairs(res.tasks) do
-                    table.insert(tasks, task)
+                local currentBrain = modData.brain
+                if currentBrain then currentBrain.program.stage = res.next end
+                for _, task in iterPairs(res.tasks) do
+                    tableInsert(tasks, task)
                 end
             else
                 local task = {action="Time", anim="Shrug", time=200}
-                table.insert(tasks, task)
+                tableInsert(tasks, task)
             end
         end
     end
     
 
+    if #tasks == 0 and brain and not brainHasTask(brain) then
+        local currentBrain = modData.brain
+        if currentBrain and not brainHasTask(currentBrain) and not bandit:isDead() and not bandit:getVehicle() then
+            tableInsert(tasks, {action="Idle", time=100, x=bandit:getX(), y=bandit:getY(), z=bandit:getZ()})
+        end
+    end
+
     if #tasks > 0 then
-        local brain = BanditBrain.Get(bandit)
-        for _, task in pairs(tasks) do
-            table.insert(brain.tasks, task)
+        local brain = modData.brain
+        for _, task in iterPairs(tasks) do
+            tableInsert(brain.tasks, task)
         end
         -- BanditBrain.Update(zombie, brain)
     end
@@ -2096,15 +2121,15 @@ end
 
 -- main function to handle bandits
 local function OnBanditUpdate(zombie)
-    
     -- local ts = getTimestampMs()
+    -- if true then return end
     
-    if isServer() then return end
+    if serverCheck() then return end
     if not Bandit.Engine then return end
-    if BanditCompatibility.IsReanimatedForGrappleOnly(zombie) then return end
-    if BanditCompatibility.IsRagdoll(zombie) then return end
+    if compatibilityIsReanimated(zombie) then return end
+    if compatibilityIsRagdoll(zombie) then return end
 
-    local isMP = BanditUtils.GetGameMode() == "Multiplayer"
+    local isMP = getGameMode() == "Multiplayer"
 
     -- hack for multiplayer
     if isMP then
@@ -2124,7 +2149,7 @@ local function OnBanditUpdate(zombie)
     
     if zombie:isCrawling() then
         local target = zombie:getTarget()
-        if target and instanceof(target, "IsoPlayer") and not target:getVariableBoolean("Bandit") then
+        if target and isInstanceOf(target, "IsoPlayer") and not target:getVariableBoolean("Bandit") then
             local targetSquare = target:getSquare()
             local zombieSquare = zombie:getSquare()
             if targetSquare and zombieSquare then
@@ -2132,13 +2157,13 @@ local function OnBanditUpdate(zombie)
                 local px, py, pz = target:getX(), target:getY(), target:getZ()
                 local dist2 = ((zx - px) * (zx - px)) + ((zy - py) * (zy - py))
 
-                if dist2 < 0.64 and math.abs(zz - pz) < 0.3 and zombie:CanSee(target) then
+                if dist2 < 0.64 and mathAbs(zz - pz) < 0.3 and zombie:CanSee(target) then
                     -- Check if there is no wall between zombie and player
                     
                     local isWallTo = zombieSquare:isSomethingTo(targetSquare)
                     if not isWallTo and zombie:isFacingObject(target, 0.3) then
                         -- Enable lunging for players
-                        zombie:changeState(LungeState.instance())
+                        zombie:changeState(lungeState())
                         zombie:getPathFindBehavior2():cancel()
                         zombie:setPath2(nil)
                         return -- Important: Exit the function to avoid further processing
@@ -2148,19 +2173,18 @@ local function OnBanditUpdate(zombie)
         end
     end
     
-    local id = BanditUtils.GetZombieID(zombie)
-    local zx = zombie:getX()
-    local zy = zombie:getY()
-    local zz = zombie:getZ()
+    local id = getZombieID(zombie)
 
     -- local cell = getCell()
     -- local world = getWorld()
     -- local gamemode = world:getGameMode()
-    local brain = BanditBrain.Get(zombie)
-    local seatedVehicle = zombie:getVehicle()
+    local modData = zombie:getModData()
+    local brain = modData.brain
+    local isBandit = zombie:getVariableBoolean("Bandit")
+    local seatedVehicle = brain and zombie:getVehicle()
     if brain and seatedVehicle then
         if seatedVehicle:isRemovedFromWorld() or seatedVehicle:getSeat(zombie) == -1 then
-            print("[Bandit] Clearing orphaned vehicle reference for " .. tostring(id))
+            logPrint("[Bandit] Clearing orphaned vehicle reference for " .. toString(id))
             seatedVehicle:exit(zombie)
             zombie:setVehicle(nil)
             zombie:setCollidable(true)
@@ -2168,9 +2192,9 @@ local function OnBanditUpdate(zombie)
             zombie:setUseless(false)
         elseif not zombie:isDead() then
             -- Seated bandits retain normal hostility, but not on-foot movement/combat AI.
-            if not zombie:getVariableBoolean("Bandit") then Bandit.Banditize(zombie, brain) end
-            Bandit.SurpressZombieSounds(zombie)
-            Bandit.ApplyVisuals(zombie, brain)
+            if not isBandit then banditBanditize(zombie, brain) end
+            banditApplyVisuals(zombie, brain)
+            banditSuppressZombieSounds(zombie)
             brain.inVehicle = true
             zombie:setVariable("Bandit", true)
             zombie:setUseless(true)
@@ -2183,11 +2207,12 @@ local function OnBanditUpdate(zombie)
     
     -- BANDITIZE ZOMBIES SPAWNED AND ENQUEUED BY SERVER
     -- OR ZOMBIFY IF HAS BEEN REMOVED FROM CLUSTER
-    local gmd = GetBanditClusterData(id)
+    local gmd = getBanditClusterData(id)
     if gmd and gmd[id] then
-        if not zombie:getVariableBoolean("Bandit") then
+        if not isBandit then
             brain = gmd[id]
-            Bandit.Banditize(zombie, brain)
+            banditBanditize(zombie, brain)
+            isBandit = zombie:getVariableBoolean("Bandit")
         end
     else
         -- orphan cull: only this mod dresses zombies in Naked* outfits, so a live
@@ -2197,37 +2222,42 @@ local function OnBanditUpdate(zombie)
         -- never cull a dying/dead bandit: its entry is removed on death while the
         -- body still updates through the death sequence, and removing it here would
         -- destroy the body before the engine turns it into a corpse
-        if not isClient()
+        if not clientCheck()
             and zombie:isAlive() and zombie:getHealth() > 0
-            and not zombie:getModData().isDeadBandit then
+            and not modData.isDeadBandit then
             local outfit = zombie:getOutfitName()
-            if outfit and string.sub(outfit, 1, 5) == "Naked" then
-                print ("[BANDITS] removed orphaned bandit body, id " .. id .. " at " .. math.floor(zx) .. "," .. math.floor(zy) .. "," .. math.floor(zz))
+            if outfit and stringSub(outfit, 1, 5) == "Naked" then
+                local zx, zy, zz = zombie:getX(), zombie:getY(), zombie:getZ()
+                logPrint ("[BANDITS] removed orphaned bandit body, id " .. id .. " at " .. mathFloor(zx) .. "," .. mathFloor(zy) .. "," .. mathFloor(zz))
                 zombie:removeFromWorld()
                 zombie:removeFromSquare()
                 return
             end
         end
-        if zombie:getVariableBoolean("Bandit") then
-            Bandit.Zombify(zombie)
+        if isBandit then
+            banditZombify(zombie)
+            isBandit = zombie:getVariableBoolean("Bandit")
         end
     end
     
-    UpdateZombies(zombie)
+    if not isBandit then
+        UpdateZombies(zombie, modData)
+        isBandit = zombie:getVariableBoolean("Bandit")
+    end
 
     local asn = zombie:getActionStateName()
     if asn == "onground" then
         local h = zombie:getHealth()
         if h <= 0 then
-            zombie:setAttackedBy(getCell():getFakeZombieForHit())
+            zombie:setAttackedBy(cellGet():getFakeZombieForHit())
             zombie:die()
+            isBandit = zombie:getVariableBoolean("Bandit")
         end
     end
 
     ------------------------------------------------------------------------------------------------------------------------------------
     -- BANDIT UPDATE AFTER THIS LINE
     ------------------------------------------------------------------------------------------------------------------------------------
-    local isBandit = zombie:getVariableBoolean("Bandit")
     if not isBandit then
         zombie:setVariable("Zombie", true)
         return
@@ -2246,9 +2276,7 @@ local function OnBanditUpdate(zombie)
     
     local bandit = zombie
 
-    if BanditCompatibility.GetGameVersion() >= 42 then
-        bandit:setAnimatingBackwards(false)
-    end
+    bandit:setAnimatingBackwards(false)
 
     -- WALKTYPE
     -- we do it this way, if walktype get overwritten by game engine we force our animations
@@ -2256,16 +2284,16 @@ local function OnBanditUpdate(zombie)
     -- bandit:addLineChatElement(bandit:getVariableString("BanditWalkType"))
     bandit:setSpeedMod(1)
 
-    -- NO ZOMBIE SOUNDS
-    Bandit.SurpressZombieSounds(bandit)
-
     -- CANNIBALS
-    if not brain.eatBody then
+    if not brain.eatBody and bandit:getEatBodyTarget() then
         bandit:setEatBodyTarget(nil, false)
     end
     
     -- ADJUST HUMAN VISUALS
-    Bandit.ApplyVisuals(bandit, brain)
+    banditApplyVisuals(bandit, brain)
+
+    -- NO ZOMBIE SOUNDS
+    banditSuppressZombieSounds(bandit)
 
     -- MANAGE BANDIT TORCH
     --
@@ -2282,7 +2310,7 @@ local function OnBanditUpdate(zombie)
 
     -- ACTION STATE TWEAKS
     -- local ts = getTimestampMs()
-    local continue = ManageActionState(bandit)
+    local continue = ManageActionState(bandit, modData)
     -- local elapsed = getTimestampMs() - ts
     -- if elapsed > 1 then
     --    print ("ManageActionState: " .. elapsed)
@@ -2293,7 +2321,7 @@ local function OnBanditUpdate(zombie)
     -- COMPANION SOCIAL DISTANCE HACK
     -- local ts = getTimestampMs()
     if isMP then
-        ManageSocialDistance(bandit)
+        ManageSocialDistance(bandit, modData)
     end
     -- local elapsed = getTimestampMs() - ts
     -- if elapsed > 1 then
@@ -2302,23 +2330,24 @@ local function OnBanditUpdate(zombie)
 
     -- CRAWLERS SCREAM OCASSINALLY
     if bandit:isCrawling() then
-        Bandit.Say(bandit, "DEAD")
+        banditSay(bandit, "DEAD")
     end
 
-    GenerateTask(bandit)
+    GenerateTask(bandit, modData)
 
-    local task = Bandit.GetTask(bandit)
+    local currentBrain = modData.brain
+    local task = currentBrain and currentBrain.tasks[1]
     if task then
     
         -- local ts = getTimestampMs()
-        ProcessTask(bandit, task)
+        ProcessTask(bandit, task, modData)
         -- local elapsed = getTimestampMs() - ts
         -- if elapsed > 1 then
         --     print ("ProcessTask " .. task.action .. "(" .. task.state .. "): " .. elapsed)
         -- end
     else
         local task = {action = "Idle", time = 100}
-        ProcessTask(bandit, task)
+        ProcessTask(bandit, task, modData)
     end
 end
 
