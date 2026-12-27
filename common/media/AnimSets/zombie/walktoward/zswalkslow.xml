@@ -1,0 +1,28 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<animNode x_extends="zswalkslowall.xml">
+	<m_Name>ZSWalkSlow</m_Name>
+	<m_AnimName>Bob_WalkSlow</m_AnimName>
+	<m_Conditions>
+		<m_Name>zombieWalkType</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_StringValue>WalkSlow</m_StringValue>
+	</m_Conditions>
+	<m_Events>
+		<m_EventName>Footstep</m_EventName>
+		<m_TimePc>0.15</m_TimePc>
+		<m_ParameterValue>walk</m_ParameterValue>
+	</m_Events>
+	<m_Events>
+		<m_EventName>Footstep</m_EventName>
+		<m_TimePc>0.5</m_TimePc>
+		<m_ParameterValue>walk</m_ParameterValue>
+	</m_Events>
+	<m_Transitions>
+		<m_Target>ZSWalkAim</m_Target>
+		<m_AnimName>Bob_WalkToWalkAim1Hand</m_AnimName>
+	</m_Transitions>
+       <m_Transitions>
+		<m_Target>ZSWalkAimSpear</m_Target>
+		<m_AnimName>Bob_WalkToWalkAimSpear</m_AnimName>
+	</m_Transitions>
+</animNode>

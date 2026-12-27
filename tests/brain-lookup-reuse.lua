@@ -130,7 +130,7 @@ ManageCollisions = function(_, data)
 end
 
 getCalls, modDataCalls = 0, 0
-expectedBrain = {tasks = {{action = "Move"}}}
+expectedBrain = {id = 0, tasks = {{action = "Move"}}}
 npc.data.brain = brain
 generateTask(npc, npc.data)
 assert(getCalls == 0 and modDataCalls == 0, "Task checks must reuse the current brain")
@@ -141,7 +141,7 @@ generateTask(npc, npc.data)
 assert(getCalls == 0 and modDataCalls == 0, "A missing brain must skip its program safely")
 
 npc.data.brain = brain
-expectedBrain = {tasks = {}, program = {name = "Test", stage = "Main"}}
+expectedBrain = {id = 0, tasks = {}, program = {name = "Test", stage = "Main"}}
 local produced = {action = "Time", time = 1}
 ZombiePrograms = {Test = {Main = function(zombie)
     BanditBrain.Update(zombie, replacement)
@@ -164,7 +164,7 @@ do
     local function emptyStage(callback)
         npc.data.brain = brain
         npc.dead, npc.vehicle = false, nil
-        expectedBrain = {tasks = {}, program = {name = "Test", stage = "Main"}}
+        expectedBrain = {id = 0, tasks = {}, program = {name = "Test", stage = "Main"}}
         ZombiePrograms.Test.Main = function(zombie)
             if callback then callback(zombie) end
             return {status = true, next = "Wait", tasks = {}}
@@ -254,6 +254,109 @@ do
 end
 
 local zombieSource = section(updateSource, "local biteTab = {}", "local function ProcessTask(")
+local tickSource = section(updateSource, "local function UpdateCombatSharding(", "local function perf(")
+
+do
+    local oldEndurance, oldHealth, oldCombat, oldCollisions =
+        ManageEndurance, ManageHealth, ManageCombat, ManageCollisions
+    local oldFPS = getAverageFPS
+    local fps, fpsReads = 25, 0
+    getAverageFPS = function() fpsReads = fpsReads + 1; return fps end
+    local shardedGenerate, advanceTick, updateSharding = loadWithAliases(generateSource .. tickSource
+        .. "\nreturn GenerateTask, OnCombatTick, UpdateCombatSharding")
+    local calls, enduranceCalls, healthCalls, collisionCalls = {}, 0, 0, 0
+    ManageEndurance = function() enduranceCalls = enduranceCalls + 1; return {} end
+    ManageHealth = function() healthCalls = healthCalls + 1; return {} end
+    ManageCollisions = function() collisionCalls = collisionCalls + 1; return {} end
+    local phase = 0
+    local reactionCalls = 0
+    ManageCombat = function(_, data, acquire)
+        reactionCalls = reactionCalls + 1
+        local id = data.brain.id
+        if acquire then
+            assert(math.abs(id) % 32 == phase, "Acquisition ran outside its assigned tick")
+            calls[id] = (calls[id] or 0) + 1
+        end
+        return {}
+    end
+    for tick = 0, 63 do
+        phase = tick % 32
+        local before = 0
+        for _, count in pairs(calls) do before = before + count end
+        for id = -32, 31 do
+            local queued = {action = "Move"}
+            local data = {brain = {id = id, tasks = {queued}}}
+            shardedGenerate(npc, data)
+            assert(#data.brain.tasks == 1 and data.brain.tasks[1] == queued,
+                "Skipped combat must preserve existing tasks without replaying results")
+        end
+        local after = 0
+        for _, count in pairs(calls) do after = after + count end
+        assert(after - before == 2, "Each tick must acquire targets for exactly one 32nd of the population")
+        advanceTick()
+    end
+    for id = -32, 31 do
+        assert(calls[id] == 2, "Every bandit must acquire once per 32 ticks")
+    end
+    assert(enduranceCalls == 4096 and healthCalls == 4096 and collisionCalls == 4096
+        and reactionCalls == 4096, "Reactions and non-combat handlers must run on every update")
+    assert(fpsReads == 0, "Fixed sharding must work from startup without sampling FPS per tick or actor")
+    local highPriority = {action = "Bandage"}
+    ManageHealth = function() return {highPriority} end
+    local data = {brain = {id = 0, tasks = {}}}
+    shardedGenerate(npc, data)
+    assert(calls[0] == 2 and data.brain.tasks[1] == highPriority,
+        "Higher-priority tasks must suppress combat even on its scheduled tick")
+    ManageHealth = function() return {} end
+    for _, fpsValue in ipairs({60, 30, 29.99, 29, 28, 27.99, 25, 20, 10, 0, -10}) do
+        fps = fpsValue
+        local beforeReads = fpsReads
+        updateSharding()
+        assert(fpsReads == beforeReads + 1, "Each minute refresh must read FPS exactly once")
+        fps = 60
+        calls = {}
+        for tick = 0, 31 do
+            phase = tick
+            ManageCombat = function(_, currentData, acquire)
+                local id = currentData.brain.id
+                if acquire then
+                    assert(math.abs(id) % 32 == phase, "FPS refresh must retain 32 acquisition shards")
+                    calls[id] = (calls[id] or 0) + 1
+                end
+                return {}
+            end
+            for id = -32, 31 do
+                shardedGenerate(npc, {brain = {id = id, tasks = {{action = "Move"}}}})
+            end
+            advanceTick()
+        end
+        for id = -32, 31 do
+            assert(calls[id] == 1, "Every bandit must acquire once per 32-tick cycle regardless of FPS")
+        end
+        assert(fpsReads == beforeReads + 1, "Changed FPS must not affect scheduling until the next refresh")
+    end
+    fps = 0
+    updateSharding()
+    for tick = 1, 31 do advanceTick() end
+    fps = 30
+    updateSharding()
+    local resizedCalls = 0
+    ManageCombat = function(_, currentData, acquire)
+        if acquire then
+            assert(math.abs(currentData.brain.id) % 32 == 31, "Minute refresh must preserve the current phase")
+            resizedCalls = resizedCalls + 1
+        end
+        return {}
+    end
+    for id = -32, 31 do
+        shardedGenerate(npc, {brain = {id = id, tasks = {{action = "Move"}}}})
+    end
+    assert(resizedCalls == 2, "Recovered FPS must not disable sharding or reset the current phase")
+    getAverageFPS = oldFPS
+    ManageEndurance, ManageHealth, ManageCombat, ManageCollisions =
+        oldEndurance, oldHealth, oldCombat, oldCollisions
+end
+
 local onUpdateSource = section(updateSource, "local function OnBanditUpdate(", "local function OnHitZombie(")
 
 local player = {getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end}
@@ -326,7 +429,7 @@ biteTab[7] = {tick = 16}
 zombie.getActionStateName = function() return "bumped" end
 zombie.getBumpType = function() return "Bite" end
 modDataCalls = 0
-UpdateZombies(zombie, zombie.data)
+UpdateZombies(zombie, zombie.data, 1)
 assert(zombie.data.zid == nil and biteTab[7] == nil and zombie.data.brain,
     "Completing a bite must clear its state without removing the brain")
 assert(modDataCalls == 0, "Bite completion must reuse supplied mod data")
@@ -361,6 +464,37 @@ assert(processed == 1 and getCalls == 0 and modDataCalls == 1,
     "On-foot bandit updates must select their task without another brain or mod-data lookup")
 assert(coordinateCalls == 0 and vehicleCalls == 1 and banditFlagCalls == 1,
     "Stable bandits must read their flag once and skip redundant coordinates")
+
+do
+    local oldEndurance, oldHealth, oldCombat, oldCollisions, oldGenerate =
+        ManageEndurance, ManageHealth, ManageCombat, ManageCollisions, GenerateTask
+    local oldProcessed = processed
+    local oldFPS = getAverageFPS
+    getAverageFPS = function() return 25 end
+    local shardedGenerate, advanceTick, updateSharding = loadWithAliases(generateSource .. tickSource
+        .. "\nreturn GenerateTask, OnCombatTick, UpdateCombatSharding")
+    updateSharding()
+    local combatCalls = 0
+    ManageEndurance, ManageHealth, ManageCollisions =
+        function() return {} end, function() return {} end, function() return {} end
+    ManageCombat = function(_, _, acquire)
+        if acquire then combatCalls = combatCalls + 1 end
+        return {}
+    end
+    GenerateTask = shardedGenerate
+    zombie.data.brain = {id = 1, tasks = {queued}, eatBody = true}
+    processed = 0
+    for tick = 1, 32 do
+        onUpdate(zombie)
+        assert(processed == tick, "Existing tasks must execute on every tick, including skipped combat ticks")
+        advanceTick()
+    end
+    assert(combatCalls == 1, "Main update must acquire only once across 32 ticks")
+    ManageEndurance, ManageHealth, ManageCombat, ManageCollisions, GenerateTask =
+        oldEndurance, oldHealth, oldCombat, oldCollisions, oldGenerate
+    processed = oldProcessed
+    getAverageFPS = oldFPS
+end
 
 local spawnedBrain = {tasks = {}, eatBody = true}
 Bandit.Banditize = function(actor, brain)
@@ -432,7 +566,7 @@ for winner = 1, #managerNames do
         end
     end
     local existing = {action = "Move"}
-    npc.data.brain = {tasks = {existing}}
+    npc.data.brain = {id = 0, tasks = {existing}}
     local originalInsert, insertCalls = table.insert, 0
     table.insert = function(...)
         insertCalls = insertCalls + 1

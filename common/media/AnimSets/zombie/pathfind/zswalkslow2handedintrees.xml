@@ -1,16 +1,21 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<animNode x_extends="zsrunsneakall.xml">
-	<m_Name>ZSRunSneakHandgun</m_Name>
-	<m_AnimName>Bob_RunSneak_Handgun</m_AnimName>
+<animNode x_extends="zswalkslowall.xml">
+	<m_Name>ZSWalkSlow2handedInTrees</m_Name>
+	<m_AnimName>Bob_WalkTrees_Bat</m_AnimName>
 	<m_Conditions>
 		<m_Name>zombieWalkType</m_Name>
 		<m_Type>STRING</m_Type>
-		<m_StringValue>RunSneak</m_StringValue>
+		<m_StringValue>WalkSlow</m_StringValue>
 	</m_Conditions>
 	<m_Conditions>
 		<m_Name>BanditPrimaryType</m_Name>
 		<m_Type>STRING</m_Type>
-		<m_StringValue>handgun</m_StringValue>
+		<m_StringValue>twohanded</m_StringValue>
+	</m_Conditions>
+	<m_Conditions>
+		<m_Name>intrees</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_BoolValue>true</m_BoolValue>
 	</m_Conditions>
 	<m_Events>
 		<m_EventName>Footstep</m_EventName>

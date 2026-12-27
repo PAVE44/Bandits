@@ -4,7 +4,7 @@ BanditZombie = BanditZombie or {}
 -- Clear the removed block index when this file is hot-reloaded.
 BanditZombie.IterateInBlocks = nil
 
-BanditZombie.SpatialCellSize = BanditZombie.SpatialCellSize or 20
+local SPATIAL_CELL_SIZE = 20
 
 -- consists of IsoZombie instances
 BanditZombie.Cache = BanditZombie.Cache or {}
@@ -57,7 +57,6 @@ end
 BanditZombie.LastSize = #cachedIds
 
 local spatialMembership = {}
-local indexedCellSize
 
 local function removeSpatialEntry(id)
     local entry = spatialMembership[id]
@@ -76,8 +75,8 @@ local function removeSpatialEntry(id)
 end
 
 local function indexSpatialEntry(id, light, kind)
-    local x = mathFloor(light.x / indexedCellSize)
-    local y = mathFloor(light.y / indexedCellSize)
+    local x = mathFloor(light.x / SPATIAL_CELL_SIZE)
+    local y = mathFloor(light.y / SPATIAL_CELL_SIZE)
     local entry = spatialMembership[id]
     if entry and entry.x == x and entry.y == y and entry.kind == kind and entry.light == light then
         return
@@ -105,28 +104,26 @@ local function indexSpatialEntry(id, light, kind)
 end
 
 local function rebuildSpatialIndex()
-    indexedCellSize = BanditZombie.SpatialCellSize
     BanditZombie.SpatialIndex = {bandits = {}, zombies = {}}
     spatialMembership = {}
     for id, light in pairs(BanditZombie.CacheLightB) do indexSpatialEntry(id, light, "bandits") end
     for id, light in pairs(BanditZombie.CacheLightZ) do indexSpatialEntry(id, light, "zombies") end
 end
 
-local function ensureSpatialCellSize()
-    if BanditZombie.SpatialCellSize ~= indexedCellSize then rebuildSpatialIndex() end
+BanditZombie.GetSpatialIndex = function()
+    return BanditZombie.SpatialIndex, SPATIAL_CELL_SIZE
 end
 
 -- Without a radius, visits the searcher's cell and its eight neighbors.
 BanditZombie.IterateNearby = function(x, y, isBandit, radius)
-    ensureSpatialCellSize()
     local grid = BanditZombie.SpatialIndex[isBandit and "bandits" or "zombies"]
     local minX, maxX, minY, maxY
     if radius then
-        minX, maxX = mathFloor((x - radius) / indexedCellSize), mathFloor((x + radius) / indexedCellSize)
-        minY, maxY = mathFloor((y - radius) / indexedCellSize), mathFloor((y + radius) / indexedCellSize)
+        minX, maxX = mathFloor((x - radius) / SPATIAL_CELL_SIZE), mathFloor((x + radius) / SPATIAL_CELL_SIZE)
+        minY, maxY = mathFloor((y - radius) / SPATIAL_CELL_SIZE), mathFloor((y + radius) / SPATIAL_CELL_SIZE)
     else
-        local centerX = mathFloor(x / indexedCellSize)
-        local centerY = mathFloor(y / indexedCellSize)
+        local centerX = mathFloor(x / SPATIAL_CELL_SIZE)
+        local centerY = mathFloor(y / SPATIAL_CELL_SIZE)
         minX, maxX, minY, maxY = centerX - 1, centerX + 1, centerY - 1, centerY + 1
     end
     local cellX, cellY = minX, minY
@@ -251,7 +248,6 @@ local function onZombieUpdate(zombie)
         BanditZombie.CacheLightB[id] = nil
     end
     updateHostilityCaches(id, light, BanditZombie.CacheLightFriendly, BanditZombie.CacheLightHostile, BanditZombie.CacheLightThreat)
-    ensureSpatialCellSize()
     if isBandit then
         indexSpatialEntry(id, light, "bandits")
     elseif isZombie then

@@ -58,7 +58,6 @@ end
 local function reset()
     for id in pairs(BanditZombie.Cache) do BanditZombie.Remove(id) end
     actors = {}
-    BanditZombie.SpatialCellSize = 20
     now = now + 1000
 end
 local function nearby(x, y, bandit, radius)
@@ -176,20 +175,11 @@ maintain()
 assert(select(2, nearby(80, 80, false)) == 0, "Maintenance must drop unloaded actors")
 
 reset()
-add(40, 25, 0)
-assert(BanditUtils.GetClosestZombieLocation(actor(100, 0, 0)).id == 40)
-BanditZombie.SpatialCellSize = 10
-assert(not BanditUtils.GetClosestZombieLocation(actor(100, 0, 0)).id,
-    "Changing the cell size must rebuild the index before querying")
-assert(nearby(25, 0, false)[40], "Resizing must not lose cached actors")
-
-reset()
-BanditZombie.SpatialCellSize = 10
-add(41, 29.8, 9.9)
+add(41, 59.8, 9.9)
 add(42, -19.8, 0.1)
 add(43, 50, 50)
-assert(not nearby(9.9, 9.9, false)[41] and nearby(9.9, 9.9, false, 20)[41],
-    "Radius queries must cover actors beyond adjacent cells when the cell size is smaller")
+assert(not nearby(9.9, 9.9, false)[41] and nearby(9.9, 9.9, false, 50)[41],
+    "Radius queries must cover actors beyond adjacent cells")
 assert(nearby(0.1, 0.1, false, 20)[42] and not nearby(0.1, 0.1, false, 20)[43],
     "Radius queries must support negative cells and exclude distant cells")
 assert(not nearby(9.9, 9.9, false, 0.6)[41], "Crowding queries must not visit distant cells")
@@ -295,6 +285,13 @@ assert(tieredState == false, "Incremental removal must disable tiered updates be
 file = assert(io.open("42.22\\media\\lua\\client\\BanditUpdate.lua", "r"))
 local updateSource = file:read("*a")
 file:close()
+reset()
+local movingActor = add(300, 39.9, 0)
+local combatIndex = BanditZombie.GetSpatialIndex()
+movingActor.x = -39.9
+BanditZombie.Update(movingActor)
+assert(combatIndex.zombies[-2][0].entries[300] == BanditZombie.CacheLightZ[300]
+    and not combatIndex.zombies[1], "Direct combat buckets must track movement across negative cells")
 local start = assert(updateSource:find("local biteTab = {}", 1, true))
 local finish = assert(updateSource:find("local function ProcessTask(", start, true))
 Bandit = {
@@ -309,22 +306,51 @@ Bandit = {
     Say = function() end,
 }
 BanditUtils.DistTo = function(x, y, ox, oy) return math.sqrt((x - ox)^2 + (y - oy)^2) end
+local playerX, playerY = 1000, 1000
+local infections, syncs = 0, 0
+ZombRand = function() return 0 end
+BanditCompatibility.InstanceItem = function() return {} end
+BanditCompatibility.Splash = function() end
+Bandit.UpdateInfection = function() infections = infections + 1 end
+sendClientCommand = function() syncs = syncs + 1 end
 getSpecificPlayer = function()
-    return {getX = function() return 1000 end, getY = function() return 1000 end, getZ = function() return 0 end}
+    return {getX = function() return playerX end, getY = function() return playerY end, getZ = function() return 0 end}
 end
 local setup = [[
 local iterPairs = pairs
 local mathAbs = math.abs
+local mathFloor = math.floor
 local distTo = BanditUtils.DistTo
 local specificPlayer = getSpecificPlayer
 local getCharacterID = BanditUtils.GetCharacterID
+local getZombieID = BanditUtils.GetZombieID
 local isInstanceOf = instanceof
 local banditHasTaskType = Bandit.HasTaskType
 local banditClearTasks = Bandit.ClearTasks
 local banditAddTask = Bandit.AddTask
 local banditSay = Bandit.Say
+local zombRand = ZombRand
+local compatibilityInstanceItem = BanditCompatibility.InstanceItem
+local compatibilitySplash = BanditCompatibility.Splash
+local banditUpdateInfection = Bandit.UpdateInfection
+local sendCommand = sendClientCommand
 ]]
-local updateZombies = assert(loadstring(setup .. updateSource:sub(start, finish - 1) .. "\nreturn UpdateZombies"))()
+setup = setup .. assert(updateSource:match("local combatPhase =.-\nlocal combatFPS = nil")) .. "\n"
+local tickStart = assert(updateSource:find("local function OnCombatTick()", 1, true))
+local tickEnd = assert(updateSource:find("local function perf()", tickStart, true))
+local runZombieUpdate, biteTab, advanceTick = assert(loadstring(setup .. updateSource:sub(start, finish - 1)
+    .. updateSource:sub(tickStart, tickEnd - 1) .. "\nreturn UpdateZombies, biteTab, OnCombatTick"))()
+local phase = 0
+local function updateZombies(zombie, modData)
+    runZombieUpdate(zombie, modData, zombie.id)
+end
+local function tick()
+    advanceTick()
+    phase = (phase + 1) % 32
+end
+local function advanceTo(id)
+    while phase ~= math.abs(id) % 32 do tick() end
+end
 local function respondingZombie(id, x, y)
     local zombie = add(id, x, y)
     zombie.data = {}
@@ -336,9 +362,16 @@ local function respondingZombie(id, x, y)
     zombie.isUseless = function() return false end
     zombie.getPrimaryHandItem = function() end
     zombie.getSecondaryHandItem = function() end
-    zombie.setNoTeeth = function() end
+    zombie.setNoTeeth = function(self, value) self.noTeeth = value end
     zombie.CanSee = function() return true end
-    zombie.pathToCharacter = function(self, target) self.pathTarget = target end
+    zombie.pathCalls, zombie.pathCancels = 0, 0
+    zombie.pathToCharacter = function(self, target)
+        self.pathTarget, self.pathCalls = target, self.pathCalls + 1
+    end
+    zombie.getPathFindBehavior2 = function(self)
+        return {cancel = function() self.pathCancels = self.pathCancels + 1 end}
+    end
+    zombie.setPath2 = function(self, path) self.pathTarget = path end
     zombie.spotted = function() end
     zombie.addAggro = function() end
     zombie.setTarget = function(self, target) self.target = target end
@@ -350,28 +383,26 @@ local function respondingZombie(id, x, y)
     return zombie
 end
 local function withoutFlatScans(zombie)
+    advanceTo(zombie.id)
     setmetatable(BanditZombie.CacheLightB, noScan)
     setmetatable(BanditZombie.CacheLightZ, noScan)
     updateZombies(zombie, zombie.data)
     setmetatable(BanditZombie.CacheLightB, nil)
     setmetatable(BanditZombie.CacheLightZ, nil)
 end
-for _, cellSize in ipairs({20, 10}) do
-    for _, position in ipairs({{9.9, 29.8}, {0.1, -19.8}, {0, 20}}) do
-        reset()
-        BanditZombie.SpatialCellSize = cellSize
-        local zombie = respondingZombie(200, position[1], 0)
-        local target = add(201, position[2], 0, {clan = "civilian", tasks = {}})
-        local upstairs = add(202, position[1] + 0.5, 0, {clan = "civilian", tasks = {}})
-        upstairs.z = 2
-        BanditZombie.Update(upstairs)
-        add(203, 100, 100, {clan = "civilian", tasks = {}})
-        withoutFlatScans(zombie)
-        if position[2] == 20 then
-            assert(not zombie.pathTarget, "Zombie response must retain its strict less-than-20 range")
-        else
-            assert(zombie.pathTarget == target, "Spatial zombie response must retain range and floor filtering")
-        end
+for _, position in ipairs({{9.9, 29.8}, {0.1, -19.8}, {0, 20}}) do
+    reset()
+    local zombie = respondingZombie(200, position[1], 0)
+    local target = add(201, position[2], 0, {clan = "civilian", tasks = {}})
+    local upstairs = add(202, position[1] + 0.5, 0, {clan = "civilian", tasks = {}})
+    upstairs.z = 2
+    BanditZombie.Update(upstairs)
+    add(203, 100, 100, {clan = "civilian", tasks = {}})
+    withoutFlatScans(zombie)
+    if position[2] == 20 then
+        assert(not zombie.pathTarget, "Zombie response must retain its strict less-than-20 range")
+    else
+        assert(zombie.pathTarget == target, "Spatial zombie response must retain range and floor filtering")
     end
 end
 reset()
@@ -391,4 +422,133 @@ zombie.bump, zombie.data.zid = nil, nil
 add(215, 19.9, 20)
 withoutFlatScans(zombie)
 assert(target.brain.tasks[1].action == "Die", "Three nearby zombies must retain the existing dragdown threshold")
+
+local getIndex = BanditZombie.GetSpatialIndex
+local searches = 0
+BanditZombie.GetSpatialIndex = function()
+    searches = searches + 1
+    return getIndex()
+end
+reset()
+zombie = respondingZombie(-320, 0, 0)
+advanceTo(zombie.id)
+tick()
+for i = 1, 64 do
+    local before = searches
+    updateZombies(zombie, zombie.data)
+    assert(searches - before == (phase == 0 and 1 or 0),
+        "A zombie without a target must search only on its shared acquisition shard")
+    tick()
+end
+assert(searches == 2, "A zombie must acquire at most once per 32 ticks, including negative IDs")
+
+reset()
+zombie = respondingZombie(352, 0, 0)
+target = add(353, 5, 0, {clan = "civilian", tasks = {}})
+advanceTo(zombie.id)
+updateZombies(zombie, zombie.data)
+assert(zombie.data.banditTargetId == target.id and zombie.pathCalls == 1)
+local acquiredSearches = searches
+for i = 1, 31 do
+    tick()
+    updateZombies(zombie, zombie.data)
+end
+assert(searches == acquiredSearches and zombie.pathCalls == 1,
+    "Remembered-target reactions must not repeat discovery or identical path requests off-shard")
+tick()
+updateZombies(zombie, zombie.data)
+assert(zombie.pathCalls == 2, "Pursuit must refresh its path on the next acquisition tick")
+tick()
+local closer = add(354, 1, 0, {clan = "civilian", tasks = {}})
+target.x = 2
+updateZombies(zombie, zombie.data)
+assert(zombie.target == target and zombie.data.banditTargetId == target.id and searches == acquiredSearches,
+    "A retained target must react to current movement without switching to a newly closer target")
+target.alive = false
+updateZombies(zombie, zombie.data)
+assert(not zombie.data.banditTargetId and not zombie.target and searches == acquiredSearches,
+    "Target death must invalidate the remembered and native target immediately without an off-shard search")
+advanceTo(zombie.id)
+updateZombies(zombie, zombie.data)
+assert(zombie.data.banditTargetId == closer.id, "An invalidated target must be replaced on the next shared shard")
+
+for _, invalidate in ipairs({
+    function(victim) victim.alive = false end,
+    function(victim) BanditZombie.Remove(victim.id) end,
+    function(victim) victim.bandit = false end,
+    function(victim) victim.x = 20 end,
+    function(victim) victim.z = 0.31 end,
+}) do
+    reset()
+    zombie = respondingZombie(384, 0, 0)
+    target = add(385, 5, 0, {clan = "civilian", tasks = {}})
+    advanceTo(zombie.id)
+    updateZombies(zombie, zombie.data)
+    tick()
+    local before = searches
+    invalidate(target)
+    updateZombies(zombie, zombie.data)
+    assert(not zombie.data.banditTargetId and not zombie.data.banditPathTargetId
+        and zombie.pathCancels == 1 and not zombie.pathTarget and searches == before,
+        "Invalid targets must cancel their owned pursuit without searching off-shard")
+end
+
+reset()
+zombie = respondingZombie(416, 0, 0)
+target = add(417, 5, 0, {clan = "civilian", tasks = {}})
+advanceTo(zombie.id)
+updateZombies(zombie, zombie.data)
+local nativePlayer = {class = "IsoPlayer", getVariableBoolean = function() return false end}
+zombie.target = nativePlayer
+target.alive = false
+tick()
+updateZombies(zombie, zombie.data)
+assert(zombie.target == nativePlayer and not zombie.noTeeth and zombie.pathCancels == 0,
+    "Invalidating an NPC target must not clear native player targeting or cancel its path")
+playerX, playerY = 0, 0
+add(418, 1, 0, {clan = "civilian", tasks = {}})
+advanceTo(zombie.id)
+local before = searches
+updateZombies(zombie, zombie.data)
+assert(searches == before and zombie.target == nativePlayer,
+    "Nearby player priority must bypass NPC acquisition even on its scheduled shard")
+playerX, playerY = 1000, 1000
+
+reset()
+zombie = respondingZombie(448, 0, 0)
+target = add(449, 2, 0, {clan = "civilian", tasks = {}})
+target.getActionStateName = function() return "idle" end
+target.setZombiesDontAttack = function() end
+target.isProne = function() return false end
+target.isCrawling = function() return false end
+local hits = 0
+target.setHitFromBehind = function() end
+target.setPlayerAttackPosition = function() end
+target.testDotSide = function() return "FRONT" end
+target.isOnKillDone = function() return false end
+target.Hit = function() hits = hits + 1 end
+target.getHealth = function() return 1 end
+zombie.playSound = function() end
+zombie.isBehind = function() return false end
+advanceTo(zombie.id)
+updateZombies(zombie, zombie.data)
+tick()
+target.x = 0.2
+BanditZombie.Update(target)
+updateZombies(zombie, zombie.data)
+assert(zombie.bump == "Bite" and biteTab[zombie.id].tick == 0,
+    "A remembered target entering melee range must start a bite between acquisition ticks")
+zombie.getActionStateName = function() return "bumped" end
+for expectedTick = 0, 16 do
+    assert(biteTab[zombie.id].tick == expectedTick, "Bite progression must advance on every zombie update")
+    tick()
+    updateZombies(zombie, zombie.data)
+    if expectedTick < 14 then
+        assert(hits == 0, "Bite damage must not happen before counter tick 14")
+    else
+        assert(hits == 1 and infections == 1 and syncs == 1, "Bite damage and synchronization must occur once at tick 14")
+    end
+end
+assert(not biteTab[zombie.id] and not zombie.data.zid, "Bite counter tick 16 must clean up outside the acquisition shard")
+BanditZombie.GetSpatialIndex = getIndex
 print("Spatial targeting regressions passed")

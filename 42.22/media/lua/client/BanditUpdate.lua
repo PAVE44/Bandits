@@ -33,6 +33,7 @@ local compatibilityIsReanimated = BanditCompatibility.IsReanimatedForGrappleOnly
 local compatibilitySplash = BanditCompatibility.Splash
 local notifyDoorToggled = BanditNotifications.DoorToggled
 local getPlayers = BanditPlayer.GetPlayers
+local getPlayerById = BanditPlayer.GetPlayerById
 local isGhost = BanditPlayer.IsGhost
 local weaponAim = BanditPrograms.Weapon.Aim
 local weaponRack = BanditPrograms.Weapon.Rack
@@ -83,6 +84,10 @@ local iterPairs = pairs
 local logPrint = print
 local toString = tostring
 local valueType = type
+
+local combatPhase = 0
+local combatShardCount = 32
+local combatFPS = nil
 
 local sum1 = 0
 local sum2 = 0
@@ -994,23 +999,40 @@ local function ManageCollisions(bandit, modData)
     return tasks
 end
 
-local function CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendliesBwd, combat, enemies, enemiesBwd)
+local function CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendliesBwd, combat, enemies, enemiesBwd, spatialIndex, cellSize)
     if (combat and friendliesBwd >= enemiesBwd) or (not combat and friendlies >= enemies - 1) then
         return friendlies, friendliesBwd
     end
-    for _, friendly in iterPairs(BanditZombie.CacheLightFriendly) do
-        if friendly.brain and not friendly.brain.hostile then
-            local dx = zx - friendly.x
-            local dy = zy - friendly.y
-            if mathAbs(dx) + mathAbs(dy) < maxDistAllowed then
-                local distSq = dx * dx + dy * dy
-                if distSq < 27.04 then
-                    friendlies = friendlies + 1
-                    if distSq < 5.76 then
-                        friendliesBwd = friendliesBwd + 1
-                    end
-                    if (combat and friendliesBwd >= enemiesBwd) or (not combat and friendlies >= enemies - 1) then
-                        break
+    local friendlyList = BanditZombie.CacheLightFriendly
+    local searchRadius = mathMin(5.2, maxDistAllowed)
+    local minX, maxX = mathFloor((zx - searchRadius) / cellSize), mathFloor((zx + searchRadius) / cellSize)
+    local minY, maxY = mathFloor((zy - searchRadius) / cellSize), mathFloor((zy + searchRadius) / cellSize)
+    for kind = 1, 2 do
+        local grid = kind == 1 and spatialIndex.zombies or spatialIndex.bandits
+        for cellX = minX, maxX do
+            local column = grid[cellX]
+            if column then
+                for cellY = minY, maxY do
+                    local bucket = column[cellY]
+                    if bucket then
+                        for id, friendly in iterPairs(bucket.entries) do
+                            if friendlyList[id] and friendly.brain and not friendly.brain.hostile then
+                                local dx = zx - friendly.x
+                                local dy = zy - friendly.y
+                                if mathAbs(dx) + mathAbs(dy) < maxDistAllowed then
+                                    local distSq = dx * dx + dy * dy
+                                    if distSq < 27.04 then
+                                        friendlies = friendlies + 1
+                                        if distSq < 5.76 then
+                                            friendliesBwd = friendliesBwd + 1
+                                        end
+                                        if (combat and friendliesBwd >= enemiesBwd) or (not combat and friendlies >= enemies - 1) then
+                                            return friendlies, friendliesBwd
+                                        end
+                                    end
+                                end
+                            end
+                        end
                     end
                 end
             end
@@ -1019,12 +1041,198 @@ local function CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendl
     return friendlies, friendliesBwd
 end
 
+local function GetEscapeTask(bandit, brain, zx, zy, zz, potentialEnemyList, escapeDistSq)
+    local sx, sy = 0, 0
+    local closestDistSq = math.huge
+    local closestDX, closestDY = 0, 0
+    local threatCount = 0
+
+    for id, enemyLight in iterPairs(potentialEnemyList) do
+        local dx = zx - enemyLight.x
+        local dy = zy - enemyLight.y
+        local distSq = dx*dx + dy*dy
+
+        if distSq > 0.01 and distSq < escapeDistSq
+            and areEnemies(enemyLight.brain, brain) then
+
+            threatCount = threatCount + 1
+
+            if distSq < closestDistSq then
+                closestDistSq = distSq
+                closestDX = dx
+                closestDY = dy
+            end
+
+            local dist = mathSqrt(distSq)
+            dx = dx / dist
+            dy = dy / dist
+
+            local weight = 1 / distSq
+            sx = sx + dx * weight
+            sy = sy + dy * weight
+        end
+    end
+
+    -- Perpendicular bias prevents cancellation in symmetric crowds.
+    if threatCount > 0 then
+        local perpX = -sy
+        local perpY = sx
+        sx = sx + perpX * 0.25
+        sy = sy + perpY * 0.25
+    end
+
+    local mag = mathSqrt(sx*sx + sy*sy)
+    if mag < 0.001 then
+        if closestDistSq < math.huge then
+            local dist = mathSqrt(closestDistSq)
+            sx = closestDX / dist
+            sy = closestDY / dist
+        else
+            local angle = zombRandFloat(0, math.pi * 2)
+            sx = mathCos(angle)
+            sy = mathSin(angle)
+        end
+    else
+        sx = sx / mag
+        sy = sy / mag
+    end
+
+    if brain.escapeX and brain.escapeY then
+        sx = sx * 0.7 + brain.escapeX * 0.3
+        sy = sy * 0.7 + brain.escapeY * 0.3
+
+        local smag = mathSqrt(sx*sx + sy*sy)
+        if smag > 0 then
+            sx = sx / smag
+            sy = sy / smag
+        end
+    end
+
+    brain.escapeX = sx
+    brain.escapeY = sy
+
+    local baseDist = 6
+    local scale = mathMin(threatCount, 5) * 1.5
+    local runDist = baseDist + scale
+    local nbx = zx + sx * runDist
+    local nby = zy + sy * runDist
+    local nbz = zz
+
+    banditClearTasks(bandit)
+    local task = getMoveTask(0.01, nbx, nby, nbz, "Run", 12, false)
+    task.time = 140 + threatCount * 30
+    task.backwards = false
+    return task
+end
+
 -- manages melee and weapon combat
-local function ManageCombat(bandit, modData)
+local function ValidateCombatTarget(bandit, brain, enemy, isPlayer, zx, zy, zz, banditSquare)
+    if not enemy or not enemy:isAlive() then return end
+    if isPlayer then
+        if not (brain.hostile or brain.hostileP) or isGhost(enemy) or enemy:isBehind(bandit) then return end
+        if mathAbs(zz - enemy:getZ()) >= 2.5 then return end
+    else
+        local id = brain.combatTargetId
+        local candidates = not brain.hostile and not brain.hostileP and not brain.loyal
+            and BanditZombie.CacheLightThreat or BanditZombie.CacheLight
+        if not candidates[id] or enemy:getHealth() <= 0 then return end
+    end
+    local dx, dy = zx - enemy:getX(), zy - enemy:getY()
+    local distSq = dx * dx + dy * dy
+    if distSq >= 1600 or (not isPlayer and mathAbs(dx) + mathAbs(dy) >= (brain.weaponsHold and 2 or 57)) then return end
+    if not isPlayer and not areEnemies(brainGet(enemy), brain) then return end
+    local enemySquare = enemy:getSquare()
+    if not enemySquare or not bandit:CanSee(enemy) or banditSquare:isSomethingTo(enemySquare) then return end
+    if CalcSpottedScore(enemy, distSq, enemySquare) <= 0.49 then return end
+    return distSq
+end
+
+-- Acquisition and crowd assessment run only on the bandit's scheduled shard.
+local function AcquireCombatTarget(bandit, brain, zx, zy, zz, banditSquare, enemyCharacter, bestDistSq)
+    local retainTarget = enemyCharacter ~= nil
+    local friendlies, friendliesBwd, enemies, enemiesBwd = 0, 0, 0, 0
+    local bwdDistSq = 2.8 * 2.8
+    if not retainTarget and (brain.hostile or brain.hostileP) then
+        local playerList = getPlayers()
+        for i = 0, playerList:size() - 1 do
+            local player = playerList:get(i)
+            if player and player:isAlive() and isInstanceOf(player, "IsoPlayer") and not isGhost(player)
+                and not player:isBehind(bandit) then
+                local dx, dy = zx - player:getX(), zy - player:getY()
+                local distSq = dx * dx + dy * dy
+                if distSq < bestDistSq and mathAbs(zz - player:getZ()) < 2.5 then
+                    local playerSquare = player:getSquare()
+                    if playerSquare and bandit:CanSee(player) and not banditSquare:isSomethingTo(playerSquare)
+                        and CalcSpottedScore(player, distSq, playerSquare) > 0.49 then
+                        enemyCharacter, bestDistSq = player, distSq
+                    end
+                end
+            end
+        end
+    end
+    local candidates = not brain.hostile and not brain.hostileP and not brain.loyal
+        and BanditZombie.CacheLightThreat or BanditZombie.CacheLight
+    local maxDistAllowed = brain.weaponsHold and 2 or 57
+    local radius = brain.weaponsHold and 2 or 40
+    local index, cellSize = BanditZombie.GetSpatialIndex()
+    local minX, maxX = mathFloor((zx - radius) / cellSize), mathFloor((zx + radius) / cellSize)
+    local minY, maxY = mathFloor((zy - radius) / cellSize), mathFloor((zy + radius) / cellSize)
+    for kind = 1, 2 do
+        local grid = kind == 1 and index.zombies or index.bandits
+        for cellX = minX, maxX do
+            local column = grid[cellX]
+            if column then
+                for cellY = minY, maxY do
+                    local bucket = column[cellY]
+                    if bucket then
+                        for id, light in iterPairs(bucket.entries) do
+                            if candidates[id] then
+                                local dx, dy = zx - light.x, zy - light.y
+                                if mathAbs(dx) + mathAbs(dy) < maxDistAllowed then
+                                    if areEnemies(light.brain, brain) then
+                                        local enemy = BanditZombie.Cache[id]
+                                        if enemy then
+                                            dx, dy = zx - enemy:getX(), zy - enemy:getY()
+                                            local distSq = dx * dx + dy * dy
+                                            if enemy:isAlive() and enemy:getHealth() > 0
+                                                and ((not retainTarget and distSq < bestDistSq) or distSq < 100)
+                                                and bandit:CanSee(enemy) then
+                                                local enemySquare = enemy:getSquare()
+                                                if enemySquare and not banditSquare:isSomethingTo(enemySquare)
+                                                    and CalcSpottedScore(enemy, distSq, enemySquare) > 0.49 then
+                                                    if distSq < 100 and not enemy:isProne() then
+                                                        enemies = enemies + 1
+                                                        if distSq < bwdDistSq then enemiesBwd = enemiesBwd + 1 end
+                                                    end
+                                                    if not retainTarget and distSq < bestDistSq then
+                                                        enemyCharacter, bestDistSq = enemy, distSq
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    else
+                                        local distSq = dx * dx + dy * dy
+                                        if distSq < 27.04 then
+                                            friendlies = friendlies + 1
+                                            if distSq < 5.76 then friendliesBwd = friendliesBwd + 1 end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return enemyCharacter, bestDistSq, friendlies, friendliesBwd, enemies, enemiesBwd, index, cellSize
+end
+
+local function ManageCombat(bandit, modData, acquire)
 
     if bandit:isCrawling() then return {} end 
     local currentBrain = modData.brain
-    if currentBrain and currentBrain.sleeping then return {} end
+    if not currentBrain or currentBrain.sleeping then return {} end
     -- if bandit:getActionStateName() == "bumped" then return {} end
 
     local tasks = {}
@@ -1046,7 +1254,9 @@ local function ManageCombat(bandit, modData)
     local maxRangeMeleeSq, maxRangeMeleeWithFixSq
     local maxRangePistolSq, maxRangePistolFireSq
     local maxRangeRifleSq, maxRangeRifleFireSq
-    local friendlies, friendliesBwd, enemies, enemiesBwd = 0, 0, 0, 0
+    -- Reuse crowd assessment between acquisition ticks.
+    local friendlies, friendliesBwd = brain.combatFriendlies or 0, brain.combatFriendliesBwd or 0
+    local enemies, enemiesBwd = brain.combatEnemies or 0, brain.combatEnemiesBwd or 0
     local sx, sy = 0, 0
 
     -- THIS GOVERNS LOW-PRIORITY TASKS
@@ -1094,250 +1304,202 @@ local function ManageCombat(bandit, modData)
     local meleeDistPlayer = isOutside and 3.5 or 1.2
     local rifleDist = 5.5
     local escapeDist = 10 -- 5.2
-    local bwdDist = 2.8
     local meleeDistSq = meleeDist * meleeDist
     local meleeDistPlayerSq = meleeDistPlayer * meleeDistPlayer
     local meleeDistPlayerShootSq = (meleeDistPlayer + 1) * (meleeDistPlayer + 1)
     local escapeDistSq = escapeDist * escapeDist
-    local bwdDistSq = bwdDist * bwdDist
 
-    -- COMBAT AGAIST PLAYERS 
-    if brain.hostile or brain.hostileP then
-        local playerList = getPlayers()
+    local potentialEnemyList = not brain.hostile and not brain.hostileP and not brain.loyal
+        and BanditZombie.CacheLightThreat or BanditZombie.CacheLight
+    if brain.combatTargetId then
+        enemyCharacter = brain.combatTargetKind == "player"
+            and getPlayerById(brain.combatTargetId) or nil
+        if brain.combatTargetKind == "zombie" then
+            enemyCharacter = BanditZombie.Cache[brain.combatTargetId]
+        end
+        bestDistSq = ValidateCombatTarget(bandit, brain, enemyCharacter,
+            brain.combatTargetKind == "player", zx, zy, zz, banditSquare)
+        if not bestDistSq then
+            enemyCharacter, bestDistSq = nil, 1600
+            brain.combatTargetId, brain.combatTargetKind = nil, nil
+        end
+    end
+    local spatialIndex, cellSize
+    if acquire then
+        enemyCharacter, bestDistSq, friendlies, friendliesBwd, enemies, enemiesBwd, spatialIndex, cellSize =
+            AcquireCombatTarget(bandit, brain, zx, zy, zz, banditSquare, enemyCharacter, bestDistSq)
+        if enemyCharacter then
+            brain.combatTargetId = getCharacterID(enemyCharacter)
+            brain.combatTargetKind = isInstanceOf(enemyCharacter, "IsoPlayer") and "player" or "zombie"
+        end
+    end
 
-        for i=0, playerList:size()-1 do
-            local potentialEnemy = playerList:get(i)
-            if potentialEnemy and potentialEnemy:isAlive() and bandit:CanSee(potentialEnemy) and not potentialEnemy:isBehind(bandit) and (isInstanceOf(potentialEnemy, "IsoPlayer") and not isGhost(potentialEnemy)) then
-                local px, py, pz = potentialEnemy:getX(), potentialEnemy:getY(), potentialEnemy:getZ()
-                local potentialEnemySquare = potentialEnemy:getSquare()
-                if potentialEnemySquare then
-                    local dx = zx - px
-                    local dy = zy - py
-                    local distSq = (dx * dx) + (dy * dy)
-                    if distSq < bestDistSq and mathAbs(zz - pz) < 2.5 then
-                        local spottedScore = CalcSpottedScore(potentialEnemy, distSq, potentialEnemySquare)
-                        if not banditSquare:isSomethingTo(potentialEnemySquare) and spottedScore > 0.49 then
-                            bestDistSq, enemyCharacter = distSq, potentialEnemy
+    if enemyCharacter then
+        local distSq = bestDistSq
+        local potentialEnemy = enemyCharacter
+        if brain.combatTargetKind == "player" then
+            local lastPost = brain.lastPost
+            if not lastPost then
+                lastPost = {}
+                brain.lastPost = lastPost
+            end
+            lastPost.x, lastPost.y, lastPost.z = enemyCharacter:getX(), enemyCharacter:getY(), enemyCharacter:getZ()
+            lastPost.id, lastPost.d = brain.combatTargetId, enemyCharacter:getDirectionAngle()
+            --determine if bandit will be in combat mode
+            if weapons.melee then
+                if not maxRangeMelee then
+                    maxRangeMelee = GetMeleeRangeCached(weapons.melee)
+                    if maxRangeMelee then
+                        maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
+                        local meleeFixRange = maxRangeMelee + 0.1
+                        maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
+                    end
+                end
 
-                            -- record last known position 
-                            brain.lastPost = {x=px, y=py, z=pz, id=getCharacterID(enemyCharacter), d=enemyCharacter:getDirectionAngle()}
-
-                            --reset action flags, only one can be true
-                            combat, switch, firing, shove, escape = false, false, false, false, false
-
-                            --determine if bandit will be in combat mode
-                            if weapons.melee then
-                                if not maxRangeMelee then
-                                    maxRangeMelee = GetMeleeRangeCached(weapons.melee)
-                                    if maxRangeMelee then
-                                        maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
-                                        local meleeFixRange = maxRangeMelee + 0.1
-                                        maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
-                                    end
-                                end
-                                
-                                if distSq <= meleeDistPlayerSq then
-                                    local prone = potentialEnemy:isProne()
-                                    if bandit:isPrimaryEquipped(weapons.melee) then
-                                        if maxRangeMeleeSq and distSq <= maxRangeMeleeSq then
-                                            local asn = enemyCharacter:getActionStateName()
-                                            shove = distSq < 0.25 and not prone and asn ~= "onground" and asn ~= "sitonground" and asn ~= "climbfence" and asn ~= "bumped"
-                                            combat = not shove
-                                        end
-                                    else
-                                        local asn = enemyCharacter:getActionStateName()
-                                        if distSq < 0.30 then
-                                            shove = true
-                                            combat = false
-                                        elseif maxRangeMelee and asn == "bumped" then
-                                            switch = true
-                                            switchTo = weapons.melee
-                                        end
-                                    end
-                                end
-                            end
-
-                            --determine if bandit will be in shooting mode
-                            if not isOutOfAmmo and distSq > meleeDistPlayerShootSq and not combat and not shove then
-                                if weapons.primary.name and weapons.primary.bulletsLeft > 0 then
-                                    if not maxRangeRifle then
-                                        maxRangeRifle = GetRangedRangeCached(weapons.primary.name, brain)
-                                        if maxRangeRifle then
-                                            maxRangeRifleSq = maxRangeRifle * maxRangeRifle
-                                            local maxRangeRifleFire = maxRangeRifle + rifleDist
-                                            maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
-                                        end
-                                    end
-                                    if maxRangeRifleSq and distSq < maxRangeRifleSq then
-                                        if bandit:isPrimaryEquipped(weapons.primary.name) then
-                                            if distSq < maxRangeRifleFireSq and IsShotClear(bandit, potentialEnemy) then
-                                                firing = true
-                                            end
-                                        elseif not reload then
-                                            banditSay(bandit, "SPOTTED")
-                                            switch = true
-                                            switchTo = weapons.primary.name
-                                        end
-                                    end
-                                elseif weapons.secondary.name and weapons.secondary.bulletsLeft > 0 then
-                                    if not maxRangePistol then
-                                        maxRangePistol = GetRangedRangeCached(weapons.secondary.name, brain)
-                                        if maxRangePistol then
-                                            maxRangePistolSq = maxRangePistol * maxRangePistol
-                                            local maxRangePistolFire = maxRangePistol + rifleDist
-                                            maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
-                                        end
-                                    end
-                                    if maxRangePistolSq and distSq < maxRangePistolSq then
-                                        if bandit:isPrimaryEquipped(weapons.secondary.name) then
-                                            if distSq < maxRangePistolFireSq and IsShotClear(bandit, potentialEnemy) then
-                                                firing = true
-                                            end
-                                        elseif not reload then
-                                            banditSay(bandit, "SPOTTED")
-                                            switch = true
-                                            switchTo = weapons.secondary.name
-                                        end
-                                    end
-                                end
-                            end
+                if distSq <= meleeDistPlayerSq then
+                    local prone = potentialEnemy:isProne()
+                    if bandit:isPrimaryEquipped(weapons.melee) then
+                        if maxRangeMeleeSq and distSq <= maxRangeMeleeSq then
+                            local asn = enemyCharacter:getActionStateName()
+                            shove = distSq < 0.25 and not prone and asn ~= "onground" and asn ~= "sitonground" and asn ~= "climbfence" and asn ~= "bumped"
+                            combat = not shove
+                        end
+                    else
+                        local asn = enemyCharacter:getActionStateName()
+                        if distSq < 0.30 then
+                            shove = true
+                            combat = false
+                        elseif maxRangeMelee and asn == "bumped" then
+                            switch = true
+                            switchTo = weapons.melee
                         end
                     end
                 end
             end
-        end
-    end
-    
-    -- COMBAT AGAINST ZOMBIES AND BANDITS FROM OTHER CLAN
-    local cache, potentialEnemyList = BanditZombie.Cache, BanditZombie.CacheLight
-    if not brain.hostile and not brain.hostileP and not brain.loyal then
-        potentialEnemyList = BanditZombie.CacheLightThreat
-    end
-    local maxDistAllowed = brain.weaponsHold and 2 or 57
-    for id, potentialEnemy in iterPairs(potentialEnemyList) do
 
-        -- quick manhattan check for performance boost
-        -- if BanditUtils.DistToManhattan(potentialEnemy.x, potentialEnemy.y, zx, zy) < 36 then
-        local distManhattan = mathAbs(potentialEnemy.x - zx) + mathAbs(potentialEnemy.y - zy)
-        if distManhattan < maxDistAllowed then
-
-            if areEnemies(potentialEnemy.brain, brain) then
-            -- if not potentialEnemy.brain or (brain.clan ~= potentialEnemy.brain.clan and (brain.hostile or potentialEnemy.brain.hostile)) then
-     
-                -- load real instance here
-                local potentialEnemy = cache[id]
-                if potentialEnemy then 
-                    local dx = zx - potentialEnemy:getX()
-                    local dy = zy - potentialEnemy:getY()
-                    local distSq = (dx * dx) + (dy * dy)
-                    -- Nearby enemies still affect threat counts even when they cannot become the target.
-                    if potentialEnemy:isAlive() and potentialEnemy:getHealth() > 0
-                        and (distSq < bestDistSq or distSq < escapeDistSq)
-                        and bandit:CanSee(potentialEnemy) then
-                    --- if true then
-                        local pesq = potentialEnemy:getSquare()
-                        if pesq and not banditSquare:isSomethingTo(pesq) then
-                            local spottedScore = CalcSpottedScore(potentialEnemy, distSq, pesq)
-                            if spottedScore > 0.49 then
-                                if distSq < escapeDistSq and not potentialEnemy:isProne() then
-                                    enemies = enemies + 1
-                                    if distSq < bwdDistSq  then
-                                        enemiesBwd = enemiesBwd + 1
-                                    end
-                                end
-                                if distSq < bestDistSq then
-                                    bestDistSq, enemyCharacter = distSq, potentialEnemy
-
-                                    --reset action flags, only one can be true
-                                    combat, switch, firing, shove, stomp, escape = false, false, false, false, false, false
-                                    
-                                    if distSq <= 1 and mathAbs(zz - potentialEnemy:getZ()) < 0.8 then
-                                        if enemyCharacter:isProne() then
-                                            stomp = true
-                                        else
-                                            shove = true
-                                        end
-                                    elseif not isOutOfAmmo then
-                                        if weapons.primary.name and weapons.primary.bulletsLeft > 0 then
-                                            if not maxRangeRifle then
-                                                maxRangeRifle = GetRangedRangeCached(weapons.primary.name, brain)
-                                                if maxRangeRifle then
-                                                    maxRangeRifleSq = maxRangeRifle * maxRangeRifle
-                                                    local maxRangeRifleFire = maxRangeRifle + rifleDist
-                                                    maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
-                                                end
-                                            end
-                                            if maxRangeRifleSq and distSq < maxRangeRifleSq then
-                                                if bandit:isPrimaryEquipped(weapons.primary.name) then
-                                                    if distSq < maxRangeRifleFireSq and IsShotClear(bandit, potentialEnemy) then
-                                                        firing = true
-                                                    end
-                                                elseif not reload then
-                                                    banditSay(bandit, "SPOTTED")
-                                                    switch = true
-                                                    switchTo = weapons.primary.name
-                                                    -- bandit:addLineChatElement("Primary" .. dist, 0.8, 0.8, 0.1)
-                                                end
-                                            end
-                                        elseif weapons.secondary.name and weapons.secondary.bulletsLeft > 0 then
-                                            if not maxRangePistol then
-                                                maxRangePistol = GetRangedRangeCached(weapons.secondary.name, brain)
-                                                if maxRangePistol then
-                                                    maxRangePistolSq = maxRangePistol * maxRangePistol
-                                                    local maxRangePistolFire = maxRangePistol + rifleDist
-                                                    maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
-                                                end
-                                            end
-                                            if maxRangePistolSq and distSq < maxRangePistolSq then
-                                                if bandit:isPrimaryEquipped(weapons.secondary.name) then
-                                                    if distSq < maxRangePistolFireSq and IsShotClear(bandit, potentialEnemy) then
-                                                        firing = true
-                                                    end
-                                                elseif not reload then
-                                                    banditSay(bandit, "SPOTTED")
-                                                    switch = true
-                                                    switchTo = weapons.secondary.name
-                                                    -- bandit:addLineChatElement("Secondary" .. dist, 0.8, 0.8, 0.1)
-                                                end
-                                            end
-                                        end
-                                    elseif distSq <= meleeDistSq then
-                                        if bandit:isPrimaryEquipped(weapons.melee) then
-                                            if not maxRangeMelee then
-                                                maxRangeMelee = GetMeleeRangeCached(weapons.melee)
-                                                if maxRangeMelee then
-                                                    maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
-                                                    local meleeFixRange = maxRangeMelee + 0.1
-                                                    maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
-                                                end
-                                            end
-                                            if maxRangeMeleeWithFixSq and distSq <= maxRangeMeleeWithFixSq then
-                                                combat = true
-                                            end
-                                        else
-                                            switch = true
-                                            switchTo = weapons.melee
-                                            -- bandit:addLineChatElement("Melee" .. dist, 0.8, 0.8, 0.1)
-                                        end
-                                    end
-                                end
+            --determine if bandit will be in shooting mode
+            if not isOutOfAmmo and distSq > meleeDistPlayerShootSq and not combat and not shove then
+                if weapons.primary.name and weapons.primary.bulletsLeft > 0 then
+                    if not maxRangeRifle then
+                        maxRangeRifle = GetRangedRangeCached(weapons.primary.name, brain)
+                        if maxRangeRifle then
+                            maxRangeRifleSq = maxRangeRifle * maxRangeRifle
+                            local maxRangeRifleFire = maxRangeRifle + rifleDist
+                            maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
+                        end
+                    end
+                    if maxRangeRifleSq and distSq < maxRangeRifleSq then
+                        if bandit:isPrimaryEquipped(weapons.primary.name) then
+                            if distSq < maxRangeRifleFireSq and IsShotClear(bandit, potentialEnemy) then
+                                firing = true
                             end
+                        elseif not reload then
+                            banditSay(bandit, "SPOTTED")
+                            switch = true
+                            switchTo = weapons.primary.name
+                        end
+                    end
+                elseif weapons.secondary.name and weapons.secondary.bulletsLeft > 0 then
+                    if not maxRangePistol then
+                        maxRangePistol = GetRangedRangeCached(weapons.secondary.name, brain)
+                        if maxRangePistol then
+                            maxRangePistolSq = maxRangePistol * maxRangePistol
+                            local maxRangePistolFire = maxRangePistol + rifleDist
+                            maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
+                        end
+                    end
+                    if maxRangePistolSq and distSq < maxRangePistolSq then
+                        if bandit:isPrimaryEquipped(weapons.secondary.name) then
+                            if distSq < maxRangePistolFireSq and IsShotClear(bandit, potentialEnemy) then
+                                firing = true
+                            end
+                        elseif not reload then
+                            banditSay(bandit, "SPOTTED")
+                            switch = true
+                            switchTo = weapons.secondary.name
                         end
                     end
                 end
-            else
-                local distSq = ((zx - potentialEnemy.x) * (zx - potentialEnemy.x)) + ((zy - potentialEnemy.y) * (zy - potentialEnemy.y))
-                if distSq < 27.04 then
-                    friendlies = friendlies + 1
-                    if distSq < 5.76 then
-                        friendliesBwd = friendliesBwd + 1
+            end
+        else
+            if distSq <= 1 and mathAbs(zz - potentialEnemy:getZ()) < 0.8 then
+                if enemyCharacter:isProne() then
+                    stomp = true
+                else
+                    shove = true
+                end
+            elseif not isOutOfAmmo then
+                if weapons.primary.name and weapons.primary.bulletsLeft > 0 then
+                    if not maxRangeRifle then
+                        maxRangeRifle = GetRangedRangeCached(weapons.primary.name, brain)
+                        if maxRangeRifle then
+                            maxRangeRifleSq = maxRangeRifle * maxRangeRifle
+                            local maxRangeRifleFire = maxRangeRifle + rifleDist
+                            maxRangeRifleFireSq = maxRangeRifleFire * maxRangeRifleFire
+                        end
                     end
+                    if maxRangeRifleSq and distSq < maxRangeRifleSq then
+                        if bandit:isPrimaryEquipped(weapons.primary.name) then
+                            if distSq < maxRangeRifleFireSq and IsShotClear(bandit, potentialEnemy) then
+                                firing = true
+                            end
+                        elseif not reload then
+                            banditSay(bandit, "SPOTTED")
+                            switch = true
+                            switchTo = weapons.primary.name
+                            -- bandit:addLineChatElement("Primary" .. dist, 0.8, 0.8, 0.1)
+                        end
+                    end
+                elseif weapons.secondary.name and weapons.secondary.bulletsLeft > 0 then
+                    if not maxRangePistol then
+                        maxRangePistol = GetRangedRangeCached(weapons.secondary.name, brain)
+                        if maxRangePistol then
+                            maxRangePistolSq = maxRangePistol * maxRangePistol
+                            local maxRangePistolFire = maxRangePistol + rifleDist
+                            maxRangePistolFireSq = maxRangePistolFire * maxRangePistolFire
+                        end
+                    end
+                    if maxRangePistolSq and distSq < maxRangePistolSq then
+                        if bandit:isPrimaryEquipped(weapons.secondary.name) then
+                            if distSq < maxRangePistolFireSq and IsShotClear(bandit, potentialEnemy) then
+                                firing = true
+                            end
+                        elseif not reload then
+                            banditSay(bandit, "SPOTTED")
+                            switch = true
+                            switchTo = weapons.secondary.name
+                            -- bandit:addLineChatElement("Secondary" .. dist, 0.8, 0.8, 0.1)
+                        end
+                    end
+                end
+            elseif distSq <= meleeDistSq then
+                if bandit:isPrimaryEquipped(weapons.melee) then
+                    if not maxRangeMelee then
+                        maxRangeMelee = GetMeleeRangeCached(weapons.melee)
+                        if maxRangeMelee then
+                            maxRangeMeleeSq = maxRangeMelee * maxRangeMelee
+                            local meleeFixRange = maxRangeMelee + 0.1
+                            maxRangeMeleeWithFixSq = meleeFixRange * meleeFixRange
+                        end
+                    end
+                    if maxRangeMeleeWithFixSq and distSq <= maxRangeMeleeWithFixSq then
+                        combat = true
+                    end
+                else
+                    switch = true
+                    switchTo = weapons.melee
+                    -- bandit:addLineChatElement("Melee" .. dist, 0.8, 0.8, 0.1)
                 end
             end
         end
     end
-    if potentialEnemyList == BanditZombie.CacheLightThreat and (combat or enemies >= 2) then
-        friendlies, friendliesBwd = CountNearbyFriendlies(zx, zy, maxDistAllowed, friendlies, friendliesBwd, combat, enemies, enemiesBwd)
+    if acquire then
+        if potentialEnemyList == BanditZombie.CacheLightThreat and (combat or enemies >= 2) then
+            friendlies, friendliesBwd = CountNearbyFriendlies(zx, zy, brain.weaponsHold and 2 or 57,
+                friendlies, friendliesBwd, combat, enemies, enemiesBwd, spatialIndex, cellSize)
+        end
+        brain.combatFriendlies, brain.combatFriendliesBwd = friendlies, friendliesBwd
+        brain.combatEnemies, brain.combatEnemiesBwd = enemies, enemiesBwd
     end
     if getGameMode() == "Multiplayer" and IsWindowClose(bandit) then
         if bandit:getPrimaryHandItem() then
@@ -1406,136 +1568,8 @@ local function ManageCombat(bandit, modData)
         end
 
     elseif enemies >= friendlies + 2 then
-        -- fixme: i need to refactror this
-        if not brainHasMoveTask(brain) then
-
-            local sx, sy = 0, 0
-            local closestDistSq = math.huge
-            local closestDX, closestDY = 0, 0
-            local threatCount = 0
-            local escapeDistSq = escapeDist * escapeDist
-
-            -- =====================================
-            -- 1. BUILD DISTANCE-WEIGHTED REPULSION
-            -- =====================================
-
-            for id, enemyLight in iterPairs(potentialEnemyList) do
-                local dx = zx - enemyLight.x
-                local dy = zy - enemyLight.y
-                local distSq = dx*dx + dy*dy
-
-                if distSq > 0.01 and distSq < escapeDistSq
-                    and areEnemies(enemyLight.brain, brain) then
-
-                    threatCount = threatCount + 1
-
-                    -- track closest enemy (for fallback)
-                    if distSq < closestDistSq then
-                        closestDistSq = distSq
-                        closestDX = dx
-                        closestDY = dy
-                    end
-
-                    local dist = mathSqrt(distSq)
-
-                    -- normalize
-                    dx = dx / dist
-                    dy = dy / dist
-
-                    -- weight: closer enemies dominate strongly
-                    local weight = 1 / distSq
-
-                    sx = sx + dx * weight
-                    sy = sy + dy * weight
-                end
-            end
-
-            -- =====================================
-            -- 2. BREAK PERFECT SYMMETRY
-            -- =====================================
-
-            if threatCount > 0 then
-                -- perpendicular bias to prevent cancellation
-                local perpX = -sy
-                local perpY = sx
-
-                sx = sx + perpX * 0.25
-                sy = sy + perpY * 0.25
-            end
-
-            -- =====================================
-            -- 3. NORMALIZE SAFELY
-            -- =====================================
-
-            local mag = mathSqrt(sx*sx + sy*sy)
-
-            if mag < 0.001 then
-                -- fallback: run opposite closest enemy
-                if closestDistSq < math.huge then
-                    local dist = mathSqrt(closestDistSq)
-                    sx = closestDX / dist
-                    sy = closestDY / dist
-                else
-                    -- absolute fallback (should never happen)
-                    local angle = zombRandFloat(0, math.pi * 2)
-                    sx = mathCos(angle)
-                    sy = mathSin(angle)
-                end
-            else
-                sx = sx / mag
-                sy = sy / mag
-            end
-
-            -- =====================================
-            -- 4. SMOOTH DIRECTION (ANTI-JITTER)
-            -- =====================================
-
-            if brain.escapeX and brain.escapeY then
-                sx = sx * 0.7 + brain.escapeX * 0.3
-                sy = sy * 0.7 + brain.escapeY * 0.3
-
-                local smag = mathSqrt(sx*sx + sy*sy)
-                if smag > 0 then
-                    sx = sx / smag
-                    sy = sy / smag
-                end
-            end
-
-            brain.escapeX = sx
-            brain.escapeY = sy
-
-            -- =====================================
-            -- 5. COMPUTE TARGET (NO SQUARE SCAN)
-            -- =====================================
-
-            local baseDist = 6
-            local scale = mathMin(threatCount, 5) * 1.5
-            local runDist = baseDist + scale
-
-            local nbx = zx + sx * runDist
-            local nby = zy + sy * runDist
-            local nbz = zz
-
-            -- =====================================
-            -- 6. ISSUE MOVE TASK
-            -- =====================================
-
-            banditClearTasks(bandit)
-
-            local task = getMoveTask(
-                0.01,
-                nbx,
-                nby,
-                nbz,
-                "Run",
-                12,
-                false
-            )
-
-            task.time = 140 + threatCount * 30
-            task.backwards = false
-
-            tableInsert(tasks, task)
+        if acquire and not brainHasMoveTask(brain) then
+            tableInsert(tasks, GetEscapeTask(bandit, brain, zx, zy, zz, potentialEnemyList, escapeDistSq))
         end
 
     elseif compatibilityGetGameVersion() >= 42 and enemiesBwd >= 2 then
@@ -1670,8 +1704,38 @@ end
 -- table of bandits being attacked by zombies
 local biteTab = {}
 
+local function AcquireZombieTarget(zx, zy, zz)
+    local index, cellSize = BanditZombie.GetSpatialIndex()
+    local minX, maxX = mathFloor((zx - 20) / cellSize), mathFloor((zx + 20) / cellSize)
+    local minY, maxY = mathFloor((zy - 20) / cellSize), mathFloor((zy + 20) / cellSize)
+    local bestId, bestDistSq = nil, 400
+    for cellX = minX, maxX do
+        local column = index.bandits[cellX]
+        if column then
+            for cellY = minY, maxY do
+                local bucket = column[cellY]
+                if bucket then
+                    for id, light in iterPairs(bucket.entries) do
+                        if mathAbs(light.z - zz) < 0.31 then
+                            local dx, dy = light.x - zx, light.y - zy
+                            local distSq = dx * dx + dy * dy
+                            if distSq < bestDistSq and mathAbs(dx) + mathAbs(dy) <= 28 then
+                                local bandit = BanditZombie.Cache[id]
+                                if bandit and bandit:isAlive() and bandit:getVariableBoolean("Bandit") then
+                                    bestId, bestDistSq = id, distSq
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return bestId
+end
+
 -- manages zombie behavior towards bandits
-local function UpdateZombies(zombie, modData)
+local function UpdateZombies(zombie, modData, id)
 
     if zombie:getVariableBoolean("Bandit") then return end
 
@@ -1789,7 +1853,7 @@ local function UpdateZombies(zombie, modData)
         emitter:stopSoundByName("ChainsawIdle")
     end]]
 
-    -- Fetch zombie coordinates and closest bandit location
+    -- Preserve nearby player priority before handling the remembered NPC target.
     local zx, zy, zz = zombie:getX(), zombie:getY(), zombie:getZ()
 
     local px, py, pz = player:getX(), player:getY(), player:getZ()
@@ -1798,40 +1862,49 @@ local function UpdateZombies(zombie, modData)
         return
     end
 
-    local dist2max = math.huge
-    local banditCached = nil
-    for _, bandit in BanditZombie.IterateNearby(zx, zy, true, 20) do
-        local dz = mathAbs(bandit.z - zz)
-        if dz < 0.31 then
-            local dx = bandit.x - zx
-            local dy = bandit.y - zy
-            local distManhattan = mathAbs(dx) + mathAbs(dy)
-
-            -- broad-phase gate for the later Euclidean radius check (dist2max < 400)
-            if distManhattan <= 28 then
-                -- dynamic prune: if L1^2 >= 2 * bestDistSq, candidate cannot beat current best
-                local manhattanSq = distManhattan * distManhattan
-                if manhattanSq < (2 * dist2max) then
-                    local dist2 = (dx * dx) + (dy * dy)
-                    if dist2 < dist2max then
-                        dist2max = dist2
-                        banditCached = bandit
-                    end
-                end
+    local acquire = mathAbs(id) % combatShardCount == combatPhase
+    local targetId = modData.banditTargetId
+    local bandit = targetId and BanditZombie.Cache[targetId]
+    local bx, by, bz, dist2max
+    if bandit and BanditZombie.CacheLightB[targetId] and bandit:isAlive() and bandit:getVariableBoolean("Bandit") then
+        bx, by, bz = bandit:getX(), bandit:getY(), bandit:getZ()
+        local dx, dy = bx - zx, by - zy
+        dist2max = dx * dx + dy * dy
+        if dist2max >= 400 or mathAbs(bz - zz) >= 0.31 then bandit = nil end
+    else
+        bandit = nil
+    end
+    if targetId and not bandit then
+        if modData.banditPathTargetId == targetId and (not target
+            or (isInstanceOf(target, "IsoZombie") and getZombieID(target) == targetId)) then
+            zombie:getPathFindBehavior2():cancel()
+            zombie:setPath2(nil)
+        end
+        if target and isInstanceOf(target, "IsoZombie") and getZombieID(target) == targetId then
+            zombie:setTarget(nil)
+        end
+        modData.banditTargetId, modData.banditPathTargetId = nil, nil
+    end
+    if not bandit and acquire then
+        targetId = AcquireZombieTarget(zx, zy, zz)
+        modData.banditTargetId = targetId
+        bandit = targetId and BanditZombie.Cache[targetId]
+        if bandit then
+            bx, by, bz = bandit:getX(), bandit:getY(), bandit:getZ()
+            local dx, dy = bx - zx, by - zy
+            dist2max = dx * dx + dy * dy
+            if dist2max >= 400 or mathAbs(bz - zz) >= 0.31 then
+                bandit, modData.banditTargetId = nil, nil
             end
         end
     end
 
-    -- local enemy = BanditUtils.GetClosestBanditLocation(zombie)
-
-    -- If bandit is in range, proceed
-    if banditCached and dist2max < 400 then
+    if bandit then
         --local player = BanditUtils.GetClosestPlayerLocation(zombie, true)
         
         -- Skip if player is closer than the bandit
         --if player.dist < enemy.dist then return end
 
-        local bandit = BanditZombie.Cache[banditCached.id]
         -- local bx, by, bz = bandit:getX(), bandit:getY(), bandit:getZ()
         -- local dist = math.sqrt(((banditCached.x - zx) * (banditCached.x - zx)) + ((banditCached.y - zy) * (banditCached.y - zy)))
 
@@ -1840,12 +1913,14 @@ local function UpdateZombies(zombie, modData)
         if dist2max > 9 then
             -- zombie:addLineChatElement(tostring(ZombRand(100)) .. " far", 0.6, 0.6, 1)
             --
-            if zombie:CanSee(bandit) then
+            if (modData.banditPathTargetId ~= targetId or acquire) and zombie:CanSee(bandit) then
                 zombie:pathToCharacter(bandit)
+                modData.banditPathTargetId = targetId
             end
 
         -- Approach bandit if in range
         else
+            modData.banditPathTargetId = nil
             -- zombie:addLineChatElement(string.format("mid %.2f", dist2max), 0.6, 0.6, 1)
             
             -- local tempTarget = BanditUtils.CloneIsoPlayer(bandit)
@@ -1878,7 +1953,7 @@ local function UpdateZombies(zombie, modData)
 
                 -- end
             -- end
-            if dist2max < 0.64 and mathAbs(zz - banditCached.z) < 0.3 then
+            if dist2max < 0.64 and mathAbs(zz - bz) < 0.3 then
                 
                 local zombieSquare = zombie:getSquare()
                 local banditSquare = bandit:getSquare()
@@ -1890,11 +1965,11 @@ local function UpdateZombies(zombie, modData)
                         if zombie:isFacingObject(bandit, 0.3) then
                             -- Optimized close-range attack logic
                             local attackingZombiesNumber = 0
-                            for id, attackingZombie in BanditZombie.IterateNearby(banditCached.x, banditCached.y, false, 0.6) do
+                            for id, attackingZombie in BanditZombie.IterateNearby(bx, by, false, 0.6) do
                                 -- local distManhattan = BanditUtils.DistToManhattan(attackingZombie.x, attackingZombie.y, enemy.x, enemy.y)
-                                if mathAbs(attackingZombie.x - banditCached.x) + mathAbs(attackingZombie.y - banditCached.y) < 1 then
+                                if mathAbs(attackingZombie.x - bx) + mathAbs(attackingZombie.y - by) < 1 then
                                     -- local dist = BanditUtils.DistTo(attackingZombie.x, attackingZombie.y, enemy.x, enemy.y)
-                                    local distSq = ((attackingZombie.x - banditCached.x) * (attackingZombie.x - banditCached.x)) + ((attackingZombie.y - banditCached.y) * (attackingZombie.y - banditCached.y))
+                                    local distSq = ((attackingZombie.x - bx) * (attackingZombie.x - bx)) + ((attackingZombie.y - by) * (attackingZombie.y - by))
                                     if distSq < 0.36 then
                                         attackingZombiesNumber = attackingZombiesNumber + 1
                                         if attackingZombiesNumber > 2 then break end
@@ -1928,7 +2003,7 @@ local function UpdateZombies(zombie, modData)
                                     zombie:setBumpType("Bite")
                                 end
                                 local zid = getCharacterID(zombie)
-                                zombie:getModData().zid = zid 
+                                modData.zid = zid
                                 biteTab[zid] = {bandit=bandit, tick=0}
                                 -- zombie:addLineChatElement("BITE", 0.8, 0.8, 0.1)
                             end
@@ -2060,12 +2135,10 @@ local function GenerateTask(bandit, modData)
 
     -- MANAGE MELEE / SHOOTING TASKS
     if #tasks == 0  then
-        -- local ts = getTimestampMs()
-        tasks = ManageCombat(bandit, modData)
-        -- local elapsed = getTimestampMs() - ts
-        -- if elapsed > 1 then
-        --     print ("ManageCombat: " .. elapsed)
-        -- end
+        local brain = modData.brain
+        if brain then
+            tasks = ManageCombat(bandit, modData, mathAbs(brain.id) % combatShardCount == combatPhase)
+        end
     end
 
     -- MANAGE COLLISION TASKS
@@ -2241,7 +2314,7 @@ local function OnBanditUpdate(zombie)
     end
     
     if not isBandit then
-        UpdateZombies(zombie, modData)
+        UpdateZombies(zombie, modData, id)
         isBandit = zombie:getVariableBoolean("Bandit")
     end
 
@@ -2599,6 +2672,24 @@ local function OnZombieDead(bandit)
 
 end
 
+-- Cache FPS once per game minute; add one shard per 2 FPS lost below 30.
+local function UpdateCombatSharding()
+    combatFPS = getAverageFPS()
+    if combatFPS >= 30 then
+        combatShardCount = 1
+    else
+        combatShardCount = mathMin(16, 1 + math.ceil((30 - combatFPS) / 2))
+    end
+    -- Shared NPC/zombie acquisition count for profiling; retain the dynamic calculation above.
+    combatShardCount = 32
+    combatPhase = combatPhase % combatShardCount
+end
+
+-- Stagger NPC/zombie acquisition; reactions and existing tasks still run every tick.
+local function OnCombatTick()
+    combatPhase = (combatPhase + 1) % combatShardCount
+end
+
 local function perf()
     print ("BANDIT UPDATE REPORT: invocations: " .. "short: " .. iter1 .. "( " .. sum1.. "), medium: " .. iter2 .. "(" .. sum2 .. "), long: " .. iter3 .. "(" .. sum3.. ")")
     iter1 = 0
@@ -2611,6 +2702,12 @@ end
 
 Events.OnZombieUpdate.Remove(OnBanditUpdate)
 Events.OnZombieUpdate.Add(OnBanditUpdate)
+
+Events.OnTick.Remove(OnCombatTick)
+Events.OnTick.Add(OnCombatTick)
+
+Events.EveryOneMinute.Remove(UpdateCombatSharding)
+Events.EveryOneMinute.Add(UpdateCombatSharding)
 
 Events.OnHitZombie.Remove(OnHitZombie)
 Events.OnHitZombie.Add(OnHitZombie)
