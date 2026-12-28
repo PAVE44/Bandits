@@ -335,7 +335,7 @@ local compatibilitySplash = BanditCompatibility.Splash
 local banditUpdateInfection = Bandit.UpdateInfection
 local sendCommand = sendClientCommand
 ]]
-setup = setup .. assert(updateSource:match("local combatPhase =.-\nlocal combatFPS = nil")) .. "\n"
+setup = setup .. assert(updateSource:match("local combatPhase =.-\nlocal combatShardCount = %d+")) .. "\n"
 local tickStart = assert(updateSource:find("local function OnCombatTick()", 1, true))
 local tickEnd = assert(updateSource:find("local function perf()", tickStart, true))
 local runZombieUpdate, biteTab, advanceTick = assert(loadstring(setup .. updateSource:sub(start, finish - 1)

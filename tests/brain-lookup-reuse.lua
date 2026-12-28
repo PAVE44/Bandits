@@ -260,8 +260,7 @@ do
     local oldEndurance, oldHealth, oldCombat, oldCollisions =
         ManageEndurance, ManageHealth, ManageCombat, ManageCollisions
     local oldFPS = getAverageFPS
-    local fps, fpsReads = 25, 0
-    getAverageFPS = function() fpsReads = fpsReads + 1; return fps end
+    getAverageFPS = function() error("Combat sharding must not read FPS") end
     local shardedGenerate, advanceTick, updateSharding = loadWithAliases(generateSource .. tickSource
         .. "\nreturn GenerateTask, OnCombatTick, UpdateCombatSharding")
     local calls, enduranceCalls, healthCalls, collisionCalls = {}, 0, 0, 0
@@ -300,7 +299,6 @@ do
     end
     assert(enduranceCalls == 4096 and healthCalls == 4096 and collisionCalls == 4096
         and reactionCalls == 4096, "Reactions and non-combat handlers must run on every update")
-    assert(fpsReads == 0, "Fixed sharding must work from startup without sampling FPS per tick or actor")
     local highPriority = {action = "Bandage"}
     ManageHealth = function() return {highPriority} end
     local data = {brain = {id = 0, tasks = {}}}
@@ -308,42 +306,12 @@ do
     assert(calls[0] == 2 and data.brain.tasks[1] == highPriority,
         "Higher-priority tasks must suppress combat even on its scheduled tick")
     ManageHealth = function() return {} end
-    for _, fpsValue in ipairs({60, 30, 29.99, 29, 28, 27.99, 25, 20, 10, 0, -10}) do
-        fps = fpsValue
-        local beforeReads = fpsReads
-        updateSharding()
-        assert(fpsReads == beforeReads + 1, "Each minute refresh must read FPS exactly once")
-        fps = 60
-        calls = {}
-        for tick = 0, 31 do
-            phase = tick
-            ManageCombat = function(_, currentData, acquire)
-                local id = currentData.brain.id
-                if acquire then
-                    assert(math.abs(id) % 32 == phase, "FPS refresh must retain 32 acquisition shards")
-                    calls[id] = (calls[id] or 0) + 1
-                end
-                return {}
-            end
-            for id = -32, 31 do
-                shardedGenerate(npc, {brain = {id = id, tasks = {{action = "Move"}}}})
-            end
-            advanceTick()
-        end
-        for id = -32, 31 do
-            assert(calls[id] == 1, "Every bandit must acquire once per 32-tick cycle regardless of FPS")
-        end
-        assert(fpsReads == beforeReads + 1, "Changed FPS must not affect scheduling until the next refresh")
-    end
-    fps = 0
-    updateSharding()
     for tick = 1, 31 do advanceTick() end
-    fps = 30
     updateSharding()
     local resizedCalls = 0
     ManageCombat = function(_, currentData, acquire)
         if acquire then
-            assert(math.abs(currentData.brain.id) % 32 == 31, "Minute refresh must preserve the current phase")
+            assert(math.abs(currentData.brain.id) % 29 == 2, "Minute refresh must normalize the current phase")
             resizedCalls = resizedCalls + 1
         end
         return {}
@@ -351,7 +319,26 @@ do
     for id = -32, 31 do
         shardedGenerate(npc, {brain = {id = id, tasks = {{action = "Move"}}}})
     end
-    assert(resizedCalls == 2, "Recovered FPS must not disable sharding or reset the current phase")
+    assert(resizedCalls == 4, "Minute refresh must retain the existing 29-shard schedule without reading FPS")
+    calls = {}
+    for tick = 0, 28 do
+        phase = (tick + 2) % 29
+        ManageCombat = function(_, currentData, acquire)
+            local id = currentData.brain.id
+            if acquire then
+                assert(math.abs(id) % 29 == phase, "Acquisition must use the refreshed 29-shard schedule")
+                calls[id] = (calls[id] or 0) + 1
+            end
+            return {}
+        end
+        for id = -29, 28 do
+            shardedGenerate(npc, {brain = {id = id, tasks = {}}})
+        end
+        advanceTick()
+    end
+    for id = -29, 28 do
+        assert(calls[id] == 1, "Every bandit must acquire once per refreshed 29-tick cycle")
+    end
     getAverageFPS = oldFPS
     ManageEndurance, ManageHealth, ManageCombat, ManageCollisions =
         oldEndurance, oldHealth, oldCombat, oldCollisions
@@ -470,7 +457,7 @@ do
         ManageEndurance, ManageHealth, ManageCombat, ManageCollisions, GenerateTask
     local oldProcessed = processed
     local oldFPS = getAverageFPS
-    getAverageFPS = function() return 25 end
+    getAverageFPS = function() error("Combat sharding must not read FPS") end
     local shardedGenerate, advanceTick, updateSharding = loadWithAliases(generateSource .. tickSource
         .. "\nreturn GenerateTask, OnCombatTick, UpdateCombatSharding")
     updateSharding()
@@ -484,12 +471,12 @@ do
     GenerateTask = shardedGenerate
     zombie.data.brain = {id = 1, tasks = {queued}, eatBody = true}
     processed = 0
-    for tick = 1, 32 do
+    for tick = 1, 29 do
         onUpdate(zombie)
         assert(processed == tick, "Existing tasks must execute on every tick, including skipped combat ticks")
         advanceTick()
     end
-    assert(combatCalls == 1, "Main update must acquire only once across 32 ticks")
+    assert(combatCalls == 1, "Main update must acquire only once across 29 ticks after refresh")
     ManageEndurance, ManageHealth, ManageCombat, ManageCollisions, GenerateTask =
         oldEndurance, oldHealth, oldCombat, oldCollisions, oldGenerate
     processed = oldProcessed

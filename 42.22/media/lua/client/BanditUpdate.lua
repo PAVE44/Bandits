@@ -87,7 +87,6 @@ local valueType = type
 
 local combatPhase = 0
 local combatShardCount = 32
-local combatFPS = nil
 
 local sum1 = 0
 local sum2 = 0
@@ -1576,7 +1575,10 @@ local function ManageCombat(bandit, modData, acquire)
         if not banditHasMoveTask(bandit) and not banditHasTaskType(bandit, "Shove") and not banditHasTaskType(bandit, "Hit") then
             banditClearTasks(bandit)
             -- bandit:addLineChatElement("Slow", 0.8, 0.8, 0.1)
-            local mrad = mathAtan2(sy, sx)
+            local e = enemyCharacter
+            local dx = e and zx - e:getX() or 1
+            local dy = e and zy - e:getY() or 0
+            local mrad = mathAtan2(dy, dx) -- away from the target
             local mdeg = mathDeg(mrad)
             local l = 1
             local nbx = zx + (l * mathCos(mrad))
@@ -2672,16 +2674,8 @@ local function OnZombieDead(bandit)
 
 end
 
--- Cache FPS once per game minute; add one shard per 2 FPS lost below 30.
 local function UpdateCombatSharding()
-    combatFPS = getAverageFPS()
-    if combatFPS >= 30 then
-        combatShardCount = 1
-    else
-        combatShardCount = mathMin(16, 1 + math.ceil((30 - combatFPS) / 2))
-    end
-    -- Shared NPC/zombie acquisition count for profiling; retain the dynamic calculation above.
-    combatShardCount = 32
+    combatShardCount = 29
     combatPhase = combatPhase % combatShardCount
 end
 
