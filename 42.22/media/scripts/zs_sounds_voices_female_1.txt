@@ -7,7 +7,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/spotted_female_1_1.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -19,7 +19,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/spotted_female_1_2.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -31,7 +31,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/spotted_female_1_3.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -43,7 +43,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/spotted_female_1_4.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -55,7 +55,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/spotted_female_1_5.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -67,7 +67,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/spotted_female_1_6.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -79,7 +79,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/reloading_female_1_1.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -91,7 +91,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/reloading_female_1_2.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -103,7 +103,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/reloading_female_1_3.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -115,7 +115,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/reloading_female_1_4.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -127,7 +127,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/reloading_female_1_5.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -139,7 +139,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/reloading_female_1_6.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -291,7 +291,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/breach_female_1_1.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -303,7 +303,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/breach_female_1_2.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -315,7 +315,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/breach_female_1_3.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -327,7 +327,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/breach_female_1_4.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -339,7 +339,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/breach_female_1_5.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -351,7 +351,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/breach_female_1_6.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -363,7 +363,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/car_female_1_1.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -375,7 +375,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/car_female_1_2.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -387,7 +387,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/car_female_1_3.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -399,7 +399,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/car_female_1_4.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -411,7 +411,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/car_female_1_5.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -423,7 +423,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/car_female_1_6.ogg, 
             distanceMin = 1, 
             distanceMax = 30, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -435,7 +435,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/death_female_1_1.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -447,7 +447,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/death_female_1_2.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -459,7 +459,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/death_female_1_3.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -471,7 +471,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/death_female_1_4.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -483,7 +483,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/death_female_1_5.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -495,7 +495,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/death_female_1_6.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -507,7 +507,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/death_female_1_7.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -519,7 +519,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/death_female_1_8.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -651,7 +651,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/inside_female_1_1.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -663,7 +663,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/inside_female_1_2.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -675,7 +675,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/inside_female_1_3.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -687,7 +687,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/upstairs_female_1_1.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -699,7 +699,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/outside_female_1_1.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -711,7 +711,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/outside_female_1_2.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -723,7 +723,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/outside_female_1_3.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -735,7 +735,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/room_kitchen_female_1_1.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -747,7 +747,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/room_bathroom_female_1_1.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -759,7 +759,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/defender_spot_female_1_1.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -771,7 +771,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/defender_spot_female_1_2.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -783,7 +783,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/defender_spot_female_1_3.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -795,7 +795,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/defender_spot_female_1_4.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -807,7 +807,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/thief_spot_female_1_1.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -819,7 +819,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/thief_spot_female_1_2.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -831,7 +831,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/thief_spot_female_1_3.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -843,7 +843,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/thief_spot_female_1_4.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -855,7 +855,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/thief_spot_female_1_5.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 
@@ -867,7 +867,7 @@ module BanditsVoiceFemale1 {
             file = media/sound/female_1/thief_spot_female_1_6.ogg, 
             distanceMin = 4,
             distanceMax = 80, 
-            reverbFactor = 0.1, volume = 1.0, 
+            reverbFactor = 0.1, volume = 0.9, 
         } 
     }
 }
